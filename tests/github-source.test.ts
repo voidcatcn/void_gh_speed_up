@@ -9,47 +9,47 @@ import {
 
 describe('normalizeGitHubInput', () => {
   it('accepts a branch source archive', () => {
-    const source = normalizeGitHubInput('https://github.com/hunshcn/project/archive/master.zip')
+    const source = normalizeGitHubInput('https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip')
 
     expect(source.kind).toBe('archive')
-    expect(source.owner).toBe('hunshcn')
-    expect(source.repo).toBe('project')
-    expect(source.ref).toBe('master')
+    expect(source.owner).toBe('voidcatcn')
+    expect(source.repo).toBe('void_gh_speed_up')
+    expect(source.ref).toBe('main')
     expect(source.cacheProfile).toBe('mutable')
     expect(source.proxyable).toBe(true)
   })
 
   it('accepts a tagged tar.gz archive', () => {
-    const source = normalizeGitHubInput('https://github.com/hunshcn/project/archive/v0.1.0.tar.gz')
+    const source = normalizeGitHubInput('https://github.com/voidcatcn/void_gh_speed_up/archive/v1.0.0.tar.gz')
 
     expect(source.kind).toBe('archive')
-    expect(source.ref).toBe('v0.1.0')
-    expect(source.fileName).toBe('project-v0.1.0.tar.gz')
+    expect(source.ref).toBe('v1.0.0')
+    expect(source.fileName).toBe('void_gh_speed_up-v1.0.0.tar.gz')
   })
 
   it('accepts release assets', () => {
     const source = normalizeGitHubInput(
-      'https://github.com/hunshcn/project/releases/download/v0.1.0/example.zip',
+      'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip',
     )
 
     expect(source.kind).toBe('release-asset')
-    expect(source.ref).toBe('v0.1.0')
-    expect(source.fileName).toBe('example.zip')
+    expect(source.ref).toBe('v1.0.0')
+    expect(source.fileName).toBe('void-gh-speed-up-v1.0.0.zip')
     expect(source.cacheProfile).toBe('release')
   })
 
   it('rewrites a GitHub blob link to raw.githubusercontent.com', () => {
-    const source = normalizeGitHubInput('https://github.com/hunshcn/project/blob/123/filename')
+    const source = normalizeGitHubInput('https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md')
 
     expect(source.kind).toBe('raw-file')
-    expect(source.inputUrl).toBe('https://github.com/hunshcn/project/blob/123/filename')
-    expect(source.fetchUrl).toBe('https://raw.githubusercontent.com/hunshcn/project/123/filename')
+    expect(source.inputUrl).toBe('https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md')
+    expect(source.fetchUrl).toBe('https://raw.githubusercontent.com/voidcatcn/void_gh_speed_up/main/README.md')
     expect(source.convertedFromBlob).toBe(true)
   })
 
   it('uses immutable cache policy for a full commit SHA', () => {
     const sha = 'a'.repeat(40)
-    const source = normalizeGitHubInput(`https://github.com/hunshcn/project/blob/${sha}/README.md`)
+    const source = normalizeGitHubInput(`https://github.com/voidcatcn/void_gh_speed_up/blob/${sha}/README.md`)
 
     expect(source.cacheProfile).toBe('immutable')
     expect(buildCacheControl(source.cacheProfile)).toContain('immutable')
@@ -57,10 +57,10 @@ describe('normalizeGitHubInput', () => {
   })
 
   it('accepts a gist raw file', () => {
-    const source = normalizeGitHubInput('https://gist.githubusercontent.com/cielpy/123/raw/cmd.py')
+    const source = normalizeGitHubInput('https://gist.githubusercontent.com/voidcatcn/73e87450d8d5fbe3a2e638851e83662f/raw/a88efc1ed6010381a3b645db733bce91ebe0703b/index.md')
 
     expect(source.kind).toBe('gist')
-    expect(source.fileName).toBe('cmd.py')
+    expect(source.fileName).toBe('index.md')
   })
 
   it('accepts the documented repository API surface', () => {
@@ -132,7 +132,7 @@ describe('parseReleaseTarget', () => {
 
 describe('proxy URL construction', () => {
   it('keeps the approved GitHub URL as the public path', () => {
-    const input = 'https://github.com/hunshcn/project/releases/download/v0.1.0/example.zip'
+    const input = 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip'
     expect(buildProxyPath(input)).toBe(`/gh/${input}`)
   })
 })

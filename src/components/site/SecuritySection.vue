@@ -60,7 +60,7 @@ const supported = [
   { icon: FileArchive, title: '源码归档', sample: '/archive/{ref}.zip' },
   { icon: PackageOpen, title: 'Release 资产', sample: '/releases/download/{tag}/{file}' },
   { icon: GitCommitHorizontal, title: 'Commit 文件', sample: '/blob/{ref}/{path}' },
-  { icon: FileCode2, title: 'Gist Raw', sample: 'gist.githubusercontent.com/.../raw/...' },
+  { icon: FileCode2, title: 'Gist Raw', sample: 'gist.githubusercontent.com/voidcatcn/.../raw/...' },
   { icon: Braces, title: '公开 API', sample: '/repos/{owner}/{repo}' },
 ]
 </script>

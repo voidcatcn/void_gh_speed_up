@@ -43,27 +43,27 @@ const copied = ref(false)
 const examples = [
   {
     label: '分支源码',
-    value: 'https://github.com/hunshcn/project/archive/master.zip',
+    value: 'https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip',
     icon: FolderGit2,
   },
   {
     label: 'Release 源码',
-    value: 'https://github.com/hunshcn/project/archive/v0.1.0.tar.gz',
+    value: 'https://github.com/voidcatcn/void_gh_speed_up/archive/v1.0.0.tar.gz',
     icon: FileArchive,
   },
   {
     label: 'Release 文件',
-    value: 'https://github.com/hunshcn/project/releases/download/v0.1.0/example.zip',
+    value: 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip',
     icon: PackageOpen,
   },
   {
     label: 'Commit 文件',
-    value: 'https://github.com/hunshcn/project/blob/123/filename',
+    value: 'https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md',
     icon: GitCommitHorizontal,
   },
   {
     label: 'Gist',
-    value: 'https://gist.githubusercontent.com/cielpy/123/raw/cmd.py',
+    value: 'https://gist.githubusercontent.com/voidcatcn/73e87450d8d5fbe3a2e638851e83662f/raw/a88efc1ed6010381a3b645db733bce91ebe0703b/index.md',
     icon: FileCode2,
   },
   {
