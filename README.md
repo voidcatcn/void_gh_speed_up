@@ -50,7 +50,7 @@ Browser HTTP cache
 Workers Static Assets
   | /assets/* 与首页 -> 不进入 Worker
   v
-Worker route: /gh/* 或 /api/*
+Worker route: /github.com/*、/gist.githubusercontent.com/*、/api.github.com/* 或 /api/*
   | Cache API hit -> 跳过 GitHub 子请求
   v
 Strict allowlist + redirect validation + rate limit
@@ -180,17 +180,19 @@ npm run deploy:dry
 - 下载：60 请求 / IP / 60 秒
 - Release API：30 请求 / IP / 60 秒
 
-生产环境仍建议在 Cloudflare WAF 针对 `/gh/*` 增加区域级限流、Bot Fight Mode 和异常 URL 长度规则。
+生产环境仍建议在 Cloudflare WAF 针对 `/github.com/*` 与 `/api.github.com/*` 增加区域级限流、Bot Fight Mode 和异常 URL 长度规则。
 
 ## 接口
 
 ### 下载代理
 
 ```text
-GET  /gh/https://github.com/owner/repo/releases/download/v1.0.0/file.zip
-HEAD /gh/https://github.com/owner/repo/releases/download/v1.0.0/file.zip
-GET  /gh?url=https%3A%2F%2Fgithub.com%2Fowner%2Frepo%2Farchive%2Fmain.zip
+GET  /github.com/owner/repo/releases/download/v1.0.0/file.zip
+HEAD /github.com/owner/repo/releases/download/v1.0.0/file.zip
+GET  /github.com/owner/repo/archive/main.zip
 ```
+
+公开加速地址现在使用 `https://<domain>/github.com/...`，不再生成 `/gh/https://github.com/...`。服务端仍保留旧 `/gh/...` 与 `/gh?url=...` 作为兼容入口。
 
 支持单段 Range：
 

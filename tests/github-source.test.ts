@@ -4,6 +4,7 @@ import {
   buildProxyPath,
   GitHubSourceError,
   normalizeGitHubInput,
+  parseMirrorPath,
   parseReleaseTarget,
 } from '../shared/github-source'
 
@@ -131,8 +132,38 @@ describe('parseReleaseTarget', () => {
 })
 
 describe('proxy URL construction', () => {
-  it('keeps the approved GitHub URL as the public path', () => {
+  it('uses the hostname as the mirror path prefix', () => {
     const input = 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip'
-    expect(buildProxyPath(input)).toBe(`/gh/${input}`)
+    expect(buildProxyPath(input)).toBe('/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip')
+  })
+
+  it('builds host-based paths for Gist and API mirrors', () => {
+    expect(buildProxyPath('https://gist.githubusercontent.com/voidcatcn/abc/raw/file.txt')).toBe(
+      '/gist.githubusercontent.com/voidcatcn/abc/raw/file.txt',
+    )
+    expect(buildProxyPath('https://api.github.com/repos/voidcatcn/void_gh_speed_up')).toBe(
+      '/api.github.com/repos/voidcatcn/void_gh_speed_up',
+    )
+  })
+})
+
+describe('parseMirrorPath', () => {
+  it('reconstructs approved host-based mirror URLs', () => {
+    expect(parseMirrorPath('/github.com/voidcatcn/void_gh_speed_up/archive/main.zip')).toBe(
+      'https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip',
+    )
+    expect(parseMirrorPath('/api.github.com/repos/voidcatcn/void_gh_speed_up')).toBe(
+      'https://api.github.com/repos/voidcatcn/void_gh_speed_up',
+    )
+    expect(parseMirrorPath('/gist.githubusercontent.com/voidcatcn/abc/raw/file.txt')).toBe(
+      'https://gist.githubusercontent.com/voidcatcn/abc/raw/file.txt',
+    )
+  })
+
+  it('rejects unknown hosts and malformed mirror paths', () => {
+    expect(parseMirrorPath('/evil.example/github.com/repo.zip')).toBeNull()
+    expect(parseMirrorPath('/github.com')).toBeNull()
+    expect(parseMirrorPath('/gh/github.com/repo.zip')).toBeNull()
+    expect(parseMirrorPath('/')).toBeNull()
   })
 })

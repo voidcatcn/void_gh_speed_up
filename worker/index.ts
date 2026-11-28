@@ -5,6 +5,7 @@ import {
   CACHE_POLICY,
   GitHubSourceError,
   normalizeGitHubInput,
+  parseMirrorPath,
 } from '../shared/github-source'
 import type { ResolveResponse } from '../shared/types'
 import { handleDownload } from './download'
@@ -136,7 +137,10 @@ export default {
     const url = new URL(request.url)
     const requestId = crypto.randomUUID()
     const cors = resolveCors(request, env)
-    const isDownloadPath = url.pathname === '/gh' || url.pathname.startsWith('/gh/')
+    const isDownloadPath =
+      url.pathname === '/gh' ||
+      url.pathname.startsWith('/gh/') ||
+      parseMirrorPath(url.pathname) !== null
     const isApiPath = url.pathname.startsWith('/api/')
 
     if (!cors.allowed) {

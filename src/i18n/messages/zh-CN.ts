@@ -200,7 +200,7 @@ export default {
     static: {
       badge: '静态优先',
       title: '首页本身不经过 Worker。',
-      copy: 'Vue 产物由 Workers Static Assets 直接服务；只有 /api/* 与 /gh/* 才路由到动态逻辑。',
+      copy: 'Vue 产物由 Workers Static Assets 直接服务；只有 /api/* 与 /github.com/* 等白名单主机路径才路由到动态逻辑。',
       free: 'Assets 请求免费且不占用 Worker 调用',
     },
     billing: {
@@ -263,7 +263,7 @@ export default {
     },
     waf: {
       title: '再垫一层 Cloudflare WAF',
-      text: 'Worker 内置按 IP 限流，生产环境仍建议在 Cloudflare WAF 添加针对 /gh/* 的区域限流与 Bot Fight Mode，作为账号级最后防线。',
+      text: 'Worker 内置按 IP 限流，生产环境仍建议在 Cloudflare WAF 添加针对 /github.com/* 与 /api.github.com/* 的区域限流和 Bot Fight Mode，作为账号级最后防线。',
     },
     review: '审阅源码',
     proof: {

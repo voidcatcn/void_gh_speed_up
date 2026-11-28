@@ -3,6 +3,7 @@ import {
   buildCdnCacheControl,
   GitHubSourceError,
   normalizeGitHubInput,
+  parseMirrorPath,
 } from '../shared/github-source'
 import type { ResolvedSource } from '../shared/types'
 import { matchCache, putCache, sourceCacheKey } from './cache'
@@ -78,6 +79,16 @@ function requestSourceUrl(request: Request): string {
     }
 
     return source
+  }
+
+  const mirrorSource = parseMirrorPath(url.pathname)
+
+  if (mirrorSource) {
+    if (url.search) {
+      throw new DownloadError(400, 'query_not_allowed', '下载链接不能携带查询参数。')
+    }
+
+    return mirrorSource
   }
 
   if (!url.pathname.startsWith('/gh/')) {

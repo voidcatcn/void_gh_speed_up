@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
               <Badge variant="success">{{ t('workbench.auditable') }}</Badge>
             </div>
             <div class="mt-3 space-y-2 font-mono text-[10px] text-foreground/70">
-              <p><span class="text-primary">GET</span> /gh/&lt;github-url&gt;</p>
+              <p><span class="text-primary">GET</span> /github.com/&lt;owner&gt;/&lt;repo&gt;/...</p>
               <p><span class="text-secondary-foreground">GET</span> /api/release</p>
               <p><span class="text-sky-300">GET</span> /api/health</p>
             </div>

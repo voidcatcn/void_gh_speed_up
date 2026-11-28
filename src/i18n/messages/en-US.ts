@@ -200,7 +200,7 @@ export default {
     static: {
       badge: 'STATIC FIRST',
       title: 'The homepage itself skips the Worker.',
-      copy: 'Vue output is served directly by Workers Static Assets. Only /api/* and /gh/* reach dynamic logic.',
+      copy: 'Vue output is served directly by Workers Static Assets. Only /api/* and allowlisted host paths such as /github.com/* reach dynamic logic.',
       free: 'Assets requests are free and do not consume Worker calls',
     },
     billing: {
@@ -263,7 +263,7 @@ export default {
     },
     waf: {
       title: 'Add a Cloudflare WAF layer',
-      text: 'The Worker includes per-IP rate limits. In production, also add a zone rate limit for /gh/* and Bot Fight Mode in Cloudflare WAF as the final account-level defense.',
+      text: 'The Worker includes per-IP rate limits. In production, also add zone rate limits for /github.com/* and /api.github.com/* plus Bot Fight Mode in Cloudflare WAF as the final account-level defense.',
     },
     review: 'Review source',
     proof: {

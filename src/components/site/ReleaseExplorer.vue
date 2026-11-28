@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
+import { parseMirrorPath } from '../../../shared/github-source'
 import type { ApiErrorBody, ReleaseResponse } from '../../../shared/types'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -134,7 +135,8 @@ async function parseRelease(): Promise<void> {
 }
 
 function safeProxyUrl(path: string): string {
-  return path.startsWith('/gh/') ? absoluteProxyUrl(path) : '#'
+  const isAllowed = parseMirrorPath(path) !== null || path.startsWith('/gh/')
+  return isAllowed ? absoluteProxyUrl(path) : '#'
 }
 
 async function copyAsset(path: string): Promise<void> {

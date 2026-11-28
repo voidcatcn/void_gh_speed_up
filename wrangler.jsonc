@@ -10,7 +10,17 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/gh", "/gh/*"]
+    "run_worker_first": [
+      "/api/*",
+      "/gh",
+      "/gh/*",
+      "/github.com",
+      "/github.com/*",
+      "/gist.githubusercontent.com",
+      "/gist.githubusercontent.com/*",
+      "/api.github.com",
+      "/api.github.com/*"
+    ]
   },
   "observability": {
     "enabled": true,

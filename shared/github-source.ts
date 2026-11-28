@@ -12,6 +12,11 @@ const GIST_ID_PATTERN = /^[A-Za-z0-9]{1,64}$/
 const FULL_SHA_PATTERN = /^[a-fA-F0-9]{40}$/
 const SAFE_REF_PATTERN = /^(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._~@+\-/]{1,255}$/
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f\\]/
+const MIRROR_PATH_HOSTS = new Set([
+  'github.com',
+  'gist.githubusercontent.com',
+  'api.github.com',
+])
 
 export const CACHE_POLICY: Record<
   CacheProfile,
@@ -484,7 +489,25 @@ export function parseReleaseTarget(input: string): ReleaseTarget {
 }
 
 export function buildProxyPath(inputUrl: string): string {
-  return `/gh/${inputUrl}`
+  const url = new URL(inputUrl)
+  return `/${url.hostname}${url.pathname}`
+}
+
+export function parseMirrorPath(pathname: string): string | null {
+  const value = pathname.startsWith('/') ? pathname.slice(1) : pathname
+  const separator = value.indexOf('/')
+
+  if (separator <= 0) {
+    return null
+  }
+
+  const host = value.slice(0, separator).toLowerCase()
+
+  if (!MIRROR_PATH_HOSTS.has(host)) {
+    return null
+  }
+
+  return `https://${value}`
 }
 
 export function buildCacheControl(profile: CacheProfile): string {
