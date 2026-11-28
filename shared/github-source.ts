@@ -2,7 +2,6 @@ import type {
   CacheProfile,
   ReleaseTarget,
   ResolvedSource,
-  SourceKind,
 } from './types'
 
 const MAX_INPUT_LENGTH = 4096
@@ -498,18 +497,4 @@ export function buildCdnCacheControl(profile: CacheProfile): string {
   const policy = CACHE_POLICY[profile]
   const immutable = profile === 'immutable' ? ', immutable' : ''
   return `public, max-age=${policy.edgeMaxAge}${immutable}, stale-while-revalidate=${policy.staleWhileRevalidate}, stale-if-error=86400`
-}
-
-export function sourceLabel(kind: SourceKind): string {
-  const labels: Record<SourceKind, string> = {
-    archive: '源码归档',
-    'release-asset': 'Release 文件',
-    'raw-file': 'Commit 文件',
-    gist: 'Gist',
-    api: 'GitHub API',
-    repository: '仓库',
-    'release-page': 'Release 页面',
-  }
-
-  return labels[kind]
 }

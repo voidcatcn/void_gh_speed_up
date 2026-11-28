@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   ArrowUpRight,
   Ban,
@@ -22,62 +24,63 @@ import { cn } from '@/lib/utils'
 import GithubMark from '@/components/icons/GithubMark.vue'
 
 const repoUrl = 'https://github.com/voidcatcn/void_gh_speed_up'
+const { t } = useI18n()
 
-const controls = [
+const controls = computed(() => [
   {
     icon: ScanSearch,
-    title: '精确路径语法',
-    text: '不是域名转发器：每条 GitHub 路径都经过 archive、release、blob、gist 或 API 专属规则校验。',
+    title: t('security.controls.path.title'),
+    text: t('security.controls.path.text'),
   },
   {
     icon: Ban,
-    title: '方法与正文限制',
-    text: '仅允许 GET、HEAD、OPTIONS；不读取请求正文，不支持上传、删除或任意 API 写入。',
+    title: t('security.controls.method.title'),
+    text: t('security.controls.method.text'),
   },
   {
     icon: Cookie,
-    title: '凭据零透传',
-    text: '客户端 Cookie、Authorization 与敏感请求头不会发往 GitHub；下载链路不注入任何用户凭据。',
+    title: t('security.controls.credentials.title'),
+    text: t('security.controls.credentials.text'),
   },
   {
     icon: Fingerprint,
-    title: '重定向再验证',
-    text: '每次跳转都重新校验 HTTPS、端口、账号信息与完整主机白名单，最多 5 跳。',
+    title: t('security.controls.redirect.title'),
+    text: t('security.controls.redirect.text'),
   },
   {
     icon: LockKeyhole,
-    title: '强制附件响应',
-    text: '下载响应设置 Content-Disposition: attachment、nosniff 与沙箱 CSP，避免同源内容执行。',
+    title: t('security.controls.attachment.title'),
+    text: t('security.controls.attachment.text'),
   },
   {
     icon: KeyRound,
-    title: 'Token 不出后端',
-    text: '可选 GitHub Token 只用于 Release API 聚合；公开仓库检查通过后才读取，浏览器永远看不到它。',
+    title: t('security.controls.token.title'),
+    text: t('security.controls.token.text'),
   },
-]
+])
 
-const supported = [
-  { icon: FileArchive, title: '源码归档', sample: '/archive/{ref}.zip' },
-  { icon: PackageOpen, title: 'Release 资产', sample: '/releases/download/{tag}/{file}' },
-  { icon: GitCommitHorizontal, title: 'Commit 文件', sample: '/blob/{ref}/{path}' },
-  { icon: FileCode2, title: 'Gist Raw', sample: 'gist.githubusercontent.com/voidcatcn/.../raw/...' },
-  { icon: Braces, title: '公开 API', sample: '/repos/{owner}/{repo}' },
-]
+const supported = computed(() => [
+  { icon: FileArchive, title: t('security.supported.archive'), sample: '/archive/{ref}.zip' },
+  { icon: PackageOpen, title: t('security.supported.releaseAsset'), sample: '/releases/download/{tag}/{file}' },
+  { icon: GitCommitHorizontal, title: t('security.supported.commit'), sample: '/blob/{ref}/{path}' },
+  { icon: FileCode2, title: t('security.supported.gist'), sample: 'gist.githubusercontent.com/voidcatcn/.../raw/...' },
+  { icon: Braces, title: t('security.supported.api'), sample: '/repos/{owner}/{repo}' },
+])
 </script>
 
 <template>
   <section id="security" class="section-shell scroll-mt-24">
     <div class="section-heading">
       <div>
-        <div class="section-kicker"><ShieldCheck class="size-3.5" /> SECURITY BOUNDARY</div>
-        <h2 class="section-title">安全不是选项，是入口本身。</h2>
+        <div class="section-kicker"><ShieldCheck class="size-3.5" /> {{ t('security.kicker') }}</div>
+        <h2 class="section-title">{{ t('security.title') }}</h2>
         <p class="section-copy">
-          这个代理只认识 GitHub 下载语法。未知主机、模糊路径、凭据透传和开放重定向，都在进入上游前被拒绝。
+          {{ t('security.copy') }}
         </p>
       </div>
       <Badge variant="success" class="hidden sm:inline-flex">
         <ShieldCheck class="size-3" />
-        DEFAULT DENY
+        {{ t('security.badge') }}
       </Badge>
     </div>
 
@@ -93,21 +96,21 @@ const supported = [
         </div>
 
         <div class="space-y-2 p-5 font-mono text-[11px] leading-6">
-          <p class="text-muted-foreground">// accepted GitHub surface</p>
+          <p class="text-muted-foreground">{{ t('security.console.accepted') }}</p>
           <p><span class="text-sky-300">const</span> <span class="text-foreground">HOSTS</span> = [</p>
           <p class="pl-4"><span class="text-primary">'github.com'</span>,</p>
           <p class="pl-4"><span class="text-primary">'gist.githubusercontent.com'</span>,</p>
           <p class="pl-4"><span class="text-primary">'api.github.com'</span>,</p>
           <p>]</p>
           <p class="pt-2"><span class="text-sky-300">const</span> <span class="text-foreground">METHODS</span> = [<span class="text-primary">'GET'</span>, <span class="text-primary">'HEAD'</span>]</p>
-          <p class="pt-2 text-muted-foreground">// everything else</p>
+          <p class="pt-2 text-muted-foreground">{{ t('security.console.everythingElse') }}</p>
           <p><span class="text-red-300">throw</span> new <span class="text-secondary-foreground">SecurityError</span>()</p>
         </div>
 
         <div class="border-t border-white/[0.07] p-5">
           <div class="flex items-center gap-2 text-[10px] font-bold tracking-[0.14em] text-primary">
             <TerminalSquare class="size-3.5" />
-            PUBLIC INPUT EXAMPLES
+            {{ t('security.publicExamples') }}
           </div>
           <div class="mt-4 space-y-2">
             <div v-for="item in supported" :key="item.title" class="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
@@ -134,9 +137,9 @@ const supported = [
       <div class="flex items-start gap-3 rounded-2xl border border-primary/15 bg-primary/[0.045] p-5">
         <ShieldCheck class="mt-0.5 size-5 shrink-0 text-primary" />
         <div>
-          <p class="text-sm font-semibold text-foreground">再垫一层 Cloudflare WAF</p>
+          <p class="text-sm font-semibold text-foreground">{{ t('security.waf.title') }}</p>
           <p class="mt-2 max-w-3xl text-xs leading-6 text-muted-foreground">
-            Worker 内置按 IP 限流，生产环境仍建议在 Cloudflare WAF 添加针对 <code class="inline-code">/gh/*</code> 的区域限流与 Bot Fight Mode，作为账号级最后防线。
+            {{ t('security.waf.text') }}
           </p>
         </div>
       </div>
@@ -147,16 +150,16 @@ const supported = [
         :class="cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'justify-center')"
       >
         <GithubMark />
-        审阅源码
+        {{ t('security.review') }}
         <ArrowUpRight />
       </a>
     </div>
 
     <div class="mt-8 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-      <div class="security-proof"><Check class="size-3.5 text-primary" />HTTPS only</div>
-      <div class="security-proof"><Check class="size-3.5 text-primary" />No open proxy</div>
-      <div class="security-proof"><Check class="size-3.5 text-primary" />No credential relay</div>
-      <div class="security-proof"><Check class="size-3.5 text-primary" />No inline execution</div>
+      <div class="security-proof"><Check class="size-3.5 text-primary" />{{ t('security.proof.https') }}</div>
+      <div class="security-proof"><Check class="size-3.5 text-primary" />{{ t('security.proof.noOpenProxy') }}</div>
+      <div class="security-proof"><Check class="size-3.5 text-primary" />{{ t('security.proof.noCredentials') }}</div>
+      <div class="security-proof"><Check class="size-3.5 text-primary" />{{ t('security.proof.noInline') }}</div>
     </div>
   </section>
 </template>

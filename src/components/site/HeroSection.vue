@@ -9,8 +9,11 @@ import {
   Sparkles,
   Zap,
 } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import GithubMark from '@/components/icons/GithubMark.vue'
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -20,28 +23,28 @@ import GithubMark from '@/components/icons/GithubMark.vue'
       <div class="relative z-10 max-w-2xl">
         <div class="fade-up inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/[0.07] px-3.5 py-1.5 text-[11px] font-bold tracking-[0.14em] text-primary">
           <Sparkles class="size-3.5" />
-          CLOUDFLARE EDGE · SECURITY FIRST
+          {{ t('hero.badge') }}
         </div>
 
         <h1 class="fade-up fade-up-delay-1 mt-7 text-balance font-display text-[clamp(2.85rem,7vw,5.5rem)] font-extrabold leading-[0.96] tracking-[-0.055em] text-foreground">
-          让 GitHub 下载
-          <span class="mt-2 block text-gradient">穿过安静的近路。</span>
+          {{ t('hero.titlePrimary') }}
+          <span class="mt-2 block text-gradient">{{ t('hero.titleAccent') }}</span>
         </h1>
 
         <p class="fade-up fade-up-delay-2 mt-7 max-w-xl text-pretty text-base leading-8 text-muted-foreground sm:text-lg">
-          静态优先的 Cloudflare 边缘加速器。只解析合法 GitHub 下载路径，浏览器缓存先命中，Edge Cache 再接棒，GitHub 作为最后的上游。
+          {{ t('hero.subtitle') }}
         </p>
 
         <div class="fade-up fade-up-delay-3 mt-9 flex flex-col gap-3 sm:flex-row">
           <a href="#workbench" class="button-link-wrap">
             <Button size="lg" class="w-full sm:w-auto">
-              开始转换
+              {{ t('hero.start') }}
               <ArrowRight />
             </Button>
           </a>
           <a href="#architecture" class="button-link-wrap">
             <Button variant="outline" size="lg" class="w-full sm:w-auto">
-              查看缓存架构
+              {{ t('hero.architecture') }}
               <ArrowDownToLine />
             </Button>
           </a>
@@ -50,15 +53,15 @@ import GithubMark from '@/components/icons/GithubMark.vue'
         <div class="fade-up fade-up-delay-4 mt-10 grid max-w-xl grid-cols-3 divide-x divide-white/[0.08] rounded-2xl border border-white/[0.07] bg-white/[0.025] py-4 backdrop-blur">
           <div class="px-4">
             <p class="font-display text-xl font-bold text-foreground">6</p>
-            <p class="mt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">并发出站连接</p>
+            <p class="mt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">{{ t('hero.stats.concurrent') }}</p>
           </div>
           <div class="px-4">
             <p class="font-display text-xl font-bold text-foreground">3</p>
-            <p class="mt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">精确主机白名单</p>
+            <p class="mt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">{{ t('hero.stats.hosts') }}</p>
           </div>
           <div class="px-4">
             <p class="font-display text-xl font-bold text-foreground">0</p>
-            <p class="mt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">静态资源 Worker 次数</p>
+            <p class="mt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">{{ t('hero.stats.static') }}</p>
           </div>
         </div>
       </div>
@@ -70,20 +73,20 @@ import GithubMark from '@/components/icons/GithubMark.vue'
           <div class="noise-layer" aria-hidden="true" />
           <div class="relative flex items-center justify-between">
             <div>
-              <p class="text-[10px] font-bold tracking-[0.2em] text-primary">EDGE ROUTE / 01</p>
-              <p class="mt-1.5 font-display text-sm font-semibold text-foreground">Void download fabric</p>
+              <p class="text-[10px] font-bold tracking-[0.2em] text-primary">{{ t('hero.board.route') }}</p>
+              <p class="mt-1.5 font-display text-sm font-semibold text-foreground">{{ t('hero.board.name') }}</p>
             </div>
             <div class="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-3 py-1.5 text-[10px] font-bold tracking-wide text-emerald-300">
               <span class="status-dot" />
-              ROUTE READY
+              {{ t('hero.board.ready') }}
             </div>
           </div>
 
           <div class="relative mt-7 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
             <div class="route-node">
               <div class="route-icon"><Globe2 class="size-4" /></div>
-              <p class="mt-3 text-xs font-semibold text-foreground">Browser</p>
-              <p class="mt-1 text-[10px] text-muted-foreground">HTTP cache</p>
+              <p class="mt-3 text-xs font-semibold text-foreground">{{ t('hero.board.browser') }}</p>
+              <p class="mt-1 text-[10px] text-muted-foreground">{{ t('hero.board.httpCache') }}</p>
             </div>
 
             <div class="route-connector" aria-hidden="true">
@@ -94,8 +97,8 @@ import GithubMark from '@/components/icons/GithubMark.vue'
 
             <div class="route-node route-node-active">
               <div class="route-icon route-icon-active"><Zap class="size-4" /></div>
-              <p class="mt-3 text-xs font-semibold text-foreground">Edge</p>
-              <p class="mt-1 text-[10px] text-primary/80">Cache API</p>
+              <p class="mt-3 text-xs font-semibold text-foreground">{{ t('hero.board.edge') }}</p>
+              <p class="mt-1 text-[10px] text-primary/80">{{ t('hero.board.cacheApi') }}</p>
             </div>
           </div>
 
@@ -114,38 +117,38 @@ import GithubMark from '@/components/icons/GithubMark.vue'
           <div class="relative grid grid-cols-3 gap-2">
             <div class="lane-card" style="--lane-delay: 0ms">
               <Database class="size-3.5 text-primary" />
-              <span>Edge cache</span>
+              <span>{{ t('hero.board.edgeCache') }}</span>
               <div class="lane-meter"><i /></div>
             </div>
             <div class="lane-card" style="--lane-delay: 160ms">
               <GithubMark class="size-3.5 text-secondary-foreground" />
-              <span>GitHub upstream</span>
+              <span>{{ t('hero.board.githubUpstream') }}</span>
               <div class="lane-meter lane-meter-amber"><i /></div>
             </div>
             <div class="lane-card" style="--lane-delay: 320ms">
               <ShieldCheck class="size-3.5 text-sky-300" />
-              <span>Allowlist</span>
+              <span>{{ t('hero.board.allowlist') }}</span>
               <div class="lane-meter lane-meter-sky"><i /></div>
             </div>
           </div>
 
           <div class="relative mt-5 grid grid-cols-2 gap-3">
             <div class="metric-strip">
-              <span>CACHE KEY</span>
-              <strong>canonical URL</strong>
+              <span>{{ t('hero.board.cacheKey') }}</span>
+              <strong>{{ t('hero.board.canonicalUrl') }}</strong>
             </div>
             <div class="metric-strip">
-              <span>RANGE LANES</span>
-              <strong>6 concurrent</strong>
+              <span>{{ t('hero.board.rangeLanes') }}</span>
+              <strong>{{ t('hero.board.sixConcurrent') }}</strong>
             </div>
           </div>
         </div>
 
         <div class="absolute -bottom-5 -left-4 hidden rounded-2xl border border-white/10 bg-[#0c1218]/90 px-4 py-3 shadow-xl backdrop-blur sm:block">
-          <p class="text-[9px] font-bold tracking-[0.18em] text-muted-foreground">SECURITY GATE</p>
+          <p class="text-[9px] font-bold tracking-[0.18em] text-muted-foreground">{{ t('hero.board.securityGate') }}</p>
           <p class="mt-1 flex items-center gap-2 text-xs font-semibold text-foreground">
             <ShieldCheck class="size-3.5 text-primary" />
-            无开放代理 · 无凭据透传
+            {{ t('hero.board.noOpenProxy') }}
           </p>
         </div>
       </div>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   AlertCircle,
   ArrowUpRight,
@@ -21,7 +22,6 @@ import {
   CACHE_POLICY,
   GitHubSourceError,
   normalizeGitHubInput,
-  sourceLabel,
 } from '../../../shared/github-source'
 import type { ResolvedSource } from '../../../shared/types'
 import { Badge } from '@/components/ui/badge'
@@ -39,35 +39,36 @@ const input = ref('')
 const result = ref<ConversionResult | null>(null)
 const error = ref('')
 const copied = ref(false)
+const { t, te } = useI18n()
 
 const examples = [
   {
-    label: '分支源码',
+    labelKey: 'converter.examples.branch',
     value: 'https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip',
     icon: FolderGit2,
   },
   {
-    label: 'Release 源码',
+    labelKey: 'converter.examples.releaseSource',
     value: 'https://github.com/voidcatcn/void_gh_speed_up/archive/v1.0.0.tar.gz',
     icon: FileArchive,
   },
   {
-    label: 'Release 文件',
+    labelKey: 'converter.examples.releaseAsset',
     value: 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip',
     icon: PackageOpen,
   },
   {
-    label: 'Commit 文件',
+    labelKey: 'converter.examples.commit',
     value: 'https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md',
     icon: GitCommitHorizontal,
   },
   {
-    label: 'Gist',
+    labelKey: 'converter.examples.gist',
     value: 'https://gist.githubusercontent.com/voidcatcn/73e87450d8d5fbe3a2e638851e83662f/raw/a88efc1ed6010381a3b645db733bce91ebe0703b/index.md',
     icon: FileCode2,
   },
   {
-    label: 'API',
+    labelKey: 'converter.examples.api',
     value: 'https://api.github.com/repos/voidcatcn/void_gh_speed_up',
     icon: Braces,
   },
@@ -79,15 +80,19 @@ const cacheLabel = computed(() => {
   }
 
   const profile = result.value.source.cacheProfile
-  const labels = {
-    immutable: 'Commit 级长缓存',
-    release: 'Release 稳定缓存',
-    mutable: '动态引用短缓存',
-    api: 'API 元数据缓存',
-  }
+  const labelKeys = {
+    immutable: 'converter.cache.immutable',
+    release: 'converter.cache.release',
+    mutable: 'converter.cache.mutable',
+    api: 'converter.cache.api',
+  } as const
 
-  return labels[profile]
+  return t(labelKeys[profile])
 })
+
+const sourceKindLabel = computed(() =>
+  result.value ? t(`sourceKind.${result.value.source.kind}`) : '',
+)
 
 const browserCacheSeconds = computed(() =>
   result.value ? CACHE_POLICY[result.value.source.cacheProfile].browserMaxAge : 0,
@@ -106,10 +111,8 @@ function convert(value = input.value): void {
 
     if (!source.proxyable) {
       throw new GitHubSourceError(
-        'not_a_download',
-        source.kind === 'repository'
-          ? '这是仓库主页，请切换到 Release 解析。'
-          : '这是 Release 页面，请切换到 Release 解析。',
+        source.kind === 'repository' ? 'repository_page' : 'release_page',
+        '',
       )
     }
 
@@ -120,10 +123,13 @@ function convert(value = input.value): void {
     }
   } catch (caught) {
     result.value = null
-    error.value =
-      caught instanceof GitHubSourceError
-        ? caught.message
-        : '链接解析失败，请检查输入是否完整。'
+
+    if (caught instanceof GitHubSourceError) {
+      const errorKey = `errors.${caught.code}`
+      error.value = te(errorKey) ? t(errorKey) : t('errors.invalid_link')
+    } else {
+      error.value = t('errors.invalid_link')
+    }
   }
 }
 
@@ -140,21 +146,21 @@ async function copyProxyUrl(): Promise<void> {
   try {
     await copyText(result.value.proxyUrl)
     copied.value = true
-    toast.success('代理链接已复制')
+    toast.success(t('converter.toastCopied'))
     window.setTimeout(() => {
       copied.value = false
     }, 1800)
   } catch (caught) {
-    toast.error(caught instanceof Error ? caught.message : '复制失败')
+    toast.error(t('errors.clipboard'))
   }
 }
 
 function secondsLabel(seconds: number): string {
   if (seconds >= 86_400) {
-    return `${Math.round(seconds / 86_400)} 天`
+    return t('converter.days', { count: Math.round(seconds / 86_400) })
   }
 
-  return `${Math.round(seconds / 60)} 分钟`
+  return t('converter.minutes', { count: Math.round(seconds / 60) })
 }
 </script>
 
@@ -165,28 +171,28 @@ function secondsLabel(seconds: number): string {
         <Link2 class="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           v-model="input"
-          aria-label="GitHub 下载链接"
+          :aria-label="t('converter.inputAria')"
           autocomplete="off"
-          placeholder="https://github.com/owner/repo/releases/download/v1.0.0/file.zip"
+          :placeholder="t('converter.placeholder')"
           class="h-14 rounded-2xl pl-11 pr-28 font-mono text-[12px] sm:text-[13px]"
         />
         <Button type="submit" size="sm" class="absolute right-2 top-1/2 z-10 -translate-y-1/2">
-          转换
+          {{ t('converter.submit') }}
           <ArrowUpRight />
         </Button>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <span class="mr-1 text-[11px] font-semibold text-muted-foreground">合法示例</span>
+        <span class="mr-1 text-[11px] font-semibold text-muted-foreground">{{ t('converter.examplesLabel') }}</span>
         <button
           v-for="example in examples"
-          :key="example.label"
+          :key="example.labelKey"
           type="button"
           class="example-chip"
           @click="useExample(example.value)"
         >
           <component :is="example.icon" class="size-3" />
-          {{ example.label }}
+          {{ t(example.labelKey) }}
         </button>
       </div>
     </form>
@@ -205,8 +211,8 @@ function secondsLabel(seconds: number): string {
             </div>
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <Badge>{{ sourceLabel(result.source.kind) }}</Badge>
-                <span v-if="result.source.convertedFromBlob" class="text-[10px] font-semibold text-secondary-foreground">BLOB → RAW</span>
+                <Badge>{{ sourceKindLabel }}</Badge>
+                <span v-if="result.source.convertedFromBlob" class="text-[10px] font-semibold text-secondary-foreground">{{ t('converter.blobToRaw') }}</span>
               </div>
               <p class="mt-1 text-xs text-muted-foreground">
                 {{ result.source.owner }}/{{ result.source.repo }}
@@ -221,13 +227,13 @@ function secondsLabel(seconds: number): string {
         </div>
 
         <div class="p-4">
-          <p class="text-[10px] font-bold tracking-[0.15em] text-muted-foreground">ACCELERATED URL</p>
+          <p class="text-[10px] font-bold tracking-[0.15em] text-muted-foreground">{{ t('converter.acceleratedUrl') }}</p>
           <div class="mt-2 flex flex-col gap-2 sm:flex-row">
             <code class="min-w-0 flex-1 overflow-x-auto rounded-xl border border-white/[0.07] bg-black/25 px-3.5 py-3 font-mono text-[11px] leading-5 text-foreground/90">
               {{ result.proxyUrl }}
             </code>
             <div class="flex shrink-0 gap-2">
-              <Button variant="outline" size="icon" :aria-label="copied ? '已复制' : '复制代理链接'" @click="copyProxyUrl">
+              <Button variant="outline" size="icon" :aria-label="copied ? t('converter.copiedAria') : t('converter.copyAria')" @click="copyProxyUrl">
                 <Check v-if="copied" class="text-primary" />
                 <Copy v-else />
               </Button>
@@ -238,14 +244,14 @@ function secondsLabel(seconds: number): string {
                 :class="cn(buttonVariants({ variant: 'default', size: 'default' }), 'gap-2')"
               >
                 <Download />
-                下载
+                {{ t('common.download') }}
               </a>
             </div>
           </div>
 
           <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[10px] font-medium text-muted-foreground">
-            <span>浏览器缓存 {{ secondsLabel(browserCacheSeconds) }}</span>
-            <span>Edge 缓存 {{ secondsLabel(edgeCacheSeconds) }}</span>
+            <span>{{ t('converter.browserCache', { duration: secondsLabel(browserCacheSeconds) }) }}</span>
+            <span>{{ t('converter.edgeCache', { duration: secondsLabel(edgeCacheSeconds) }) }}</span>
             <span>{{ result.source.fileName }}</span>
           </div>
         </div>
@@ -254,7 +260,7 @@ function secondsLabel(seconds: number): string {
 
     <p class="mt-4 flex items-start gap-2 text-[11px] leading-5 text-muted-foreground">
       <ShieldCheck class="mt-0.5 size-3.5 shrink-0 text-primary/80" />
-      转换在浏览器本地完成，不会产生 Worker 请求。下载时才会进入严格白名单代理。
+      {{ t('converter.note') }}
     </p>
   </div>
 </template>

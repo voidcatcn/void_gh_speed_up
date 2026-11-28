@@ -9,16 +9,16 @@ export function formatBytes(bytes: number): string {
   return `${value >= 100 || exponent === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[exponent]}`
 }
 
-export function formatNumber(value: number): string {
-  return new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+export function formatNumber(value: number, locale = 'zh-CN'): string {
+  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 }
 
-export function formatDate(value: string | null): string {
+export function formatDate(value: string | null, locale = 'zh-CN'): string | null {
   if (!value) {
-    return '未标注发布时间'
+    return null
   }
 
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -27,12 +27,4 @@ export function formatDate(value: string | null): string {
 
 export function absoluteProxyUrl(path: string): string {
   return `${window.location.origin}${path}`
-}
-
-export function friendlyFetchError(error: unknown): string {
-  if (error instanceof TypeError) {
-    return '网络连接失败，请检查 Worker 是否已启动。'
-  }
-
-  return error instanceof Error ? error.message : '发生未知错误。'
 }

@@ -16,6 +16,7 @@
 - 精确主机与路径白名单、重定向复验、大小上限、按 IP 限流、CORS 白名单。
 - 不转发 Cookie、客户端 `Authorization`、请求正文或敏感请求头。
 - 使用 Vue 3、shadcn-vue、Tailwind CSS 4、Reka UI 与 Lucide 构建的响应式首页。
+- 中英双语界面，支持浏览器语言检测、URL `lang` 参数与本地记忆。
 
 ## 支持的输入
 
@@ -129,6 +130,17 @@ npm run dev
 - 如果只检查完整生产形态，使用 `npm run preview`。
 
 本地可复制 `.dev.vars.example` 为 `.dev.vars` 并填写公开仓库只读 Token。
+
+## 界面语言
+
+前端内置中文与英文，不需要外部翻译服务：
+
+- 自动检测浏览器语言。
+- 页头提供 `中 / EN` 切换器。
+- 使用 `?lang=zh` 或 `?lang=en` 直接打开指定语言。
+- 选择结果写入 `localStorage`，刷新与再次访问时保持。
+- 同步更新 `<html lang>`、页面标题、Meta Description、日期和数字格式。
+- Worker 错误码会在前端映射为当前语言，不会把中文服务端错误直接显示在英文界面。
 
 ## 部署
 

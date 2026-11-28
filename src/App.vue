@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { watchEffect } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Toaster } from 'vue-sonner'
 import ArchitectureSection from '@/components/site/ArchitectureSection.vue'
 import HeroSection from '@/components/site/HeroSection.vue'
@@ -6,11 +8,19 @@ import ProxyWorkbench from '@/components/site/ProxyWorkbench.vue'
 import SecuritySection from '@/components/site/SecuritySection.vue'
 import SiteFooter from '@/components/site/SiteFooter.vue'
 import SiteHeader from '@/components/site/SiteHeader.vue'
+
+const { locale, t } = useI18n()
+
+watchEffect(() => {
+  document.documentElement.lang = locale.value
+  document.title = t('meta.title')
+  document.querySelector('meta[name="description"]')?.setAttribute('content', t('meta.description'))
+})
 </script>
 
 <template>
   <div class="site-shell min-h-screen overflow-x-hidden">
-    <a href="#workbench" class="skip-link">跳到下载工作台</a>
+    <a href="#workbench" class="skip-link">{{ t('skipLink') }}</a>
     <div class="ambient ambient-one" aria-hidden="true" />
     <div class="ambient ambient-two" aria-hidden="true" />
     <div class="ambient ambient-three" aria-hidden="true" />

@@ -15,6 +15,6 @@ export async function copyText(value: string): Promise<void> {
   textarea.remove()
 
   if (!copied) {
-    throw new Error('浏览器拒绝了剪贴板操作。')
+    throw new Error('Clipboard copy failed')
   }
 }

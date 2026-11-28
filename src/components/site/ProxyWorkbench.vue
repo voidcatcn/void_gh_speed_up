@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ArrowRight, Layers3, Link2, PackageOpen, ShieldCheck, Sparkles } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,6 +9,7 @@ import LinkConverter from './LinkConverter.vue'
 import ReleaseExplorer from './ReleaseExplorer.vue'
 
 const activeTab = ref('link')
+const { t } = useI18n()
 
 function syncFromHash(): void {
   if (window.location.hash === '#release-parser' || window.location.hash === '#release') {
@@ -29,15 +31,15 @@ onBeforeUnmount(() => {
   <section id="workbench" class="section-shell scroll-mt-24">
     <div class="section-heading">
       <div>
-        <div class="section-kicker"><Sparkles class="size-3.5" /> DOWNLOAD WORKBENCH</div>
-        <h2 class="section-title">一条链接，三层收敛。</h2>
+        <div class="section-kicker"><Sparkles class="size-3.5" /> {{ t('workbench.kicker') }}</div>
+        <h2 class="section-title">{{ t('workbench.title') }}</h2>
         <p class="section-copy">
-          链接转换在本地即时完成；需要 Release 元数据时，才启用带缓存的只读 Worker API。
+          {{ t('workbench.copy') }}
         </p>
       </div>
       <div class="hidden items-center gap-2 rounded-full border border-border bg-card/40 px-4 py-2 text-[10px] font-bold tracking-[0.12em] text-muted-foreground sm:flex">
         <ShieldCheck class="size-3.5 text-primary" />
-        STRICT INPUT · SAFE OUTPUT
+        {{ t('workbench.strict') }}
       </div>
     </div>
 
@@ -49,11 +51,11 @@ onBeforeUnmount(() => {
               <TabsList class="grid w-full grid-cols-2 sm:w-auto">
                 <TabsTrigger value="link">
                   <Link2 class="size-4" />
-                  链接转换
+                  {{ t('workbench.tabs.link') }}
                 </TabsTrigger>
                 <TabsTrigger value="release">
                   <PackageOpen class="size-4" />
-                  Release 解析
+                  {{ t('workbench.tabs.release') }}
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="link">
@@ -68,9 +70,9 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="mt-2 flex items-center justify-between border-t border-white/[0.06] pt-5">
-            <p class="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground">VOID ROUTE / PUBLIC DOWNLOADS</p>
+            <p class="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground">{{ t('workbench.footer') }}</p>
             <a href="#security" class="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline">
-              查看安全边界
+              {{ t('workbench.security') }}
               <ArrowRight class="size-3" />
             </a>
           </div>
@@ -79,37 +81,37 @@ onBeforeUnmount(() => {
         <aside class="border-t border-white/[0.07] bg-white/[0.02] p-5 lg:border-l lg:border-t-0 lg:p-6">
           <div class="flex items-center gap-2">
             <Layers3 class="size-4 text-primary" />
-            <p class="text-[10px] font-bold tracking-[0.16em] text-muted-foreground">ROUTE POLICY</p>
+            <p class="text-[10px] font-bold tracking-[0.16em] text-muted-foreground">{{ t('workbench.policyTitle') }}</p>
           </div>
 
           <div class="mt-5 space-y-3">
             <div class="policy-row">
               <span>01</span>
               <div>
-                <p>浏览器缓存</p>
-                <small>命中后不进入 Worker</small>
+                <p>{{ t('workbench.policy.browser.title') }}</p>
+                <small>{{ t('workbench.policy.browser.copy') }}</small>
               </div>
             </div>
             <div class="policy-row">
               <span>02</span>
               <div>
-                <p>Edge Cache API</p>
-                <small>避免重复访问 GitHub</small>
+                <p>{{ t('workbench.policy.edge.title') }}</p>
+                <small>{{ t('workbench.policy.edge.copy') }}</small>
               </div>
             </div>
             <div class="policy-row">
               <span>03</span>
               <div>
-                <p>GitHub Upstream</p>
-                <small>单段或 6 路并发分片</small>
+                <p>{{ t('workbench.policy.upstream.title') }}</p>
+                <small>{{ t('workbench.policy.upstream.copy') }}</small>
               </div>
             </div>
           </div>
 
           <div class="mt-6 rounded-2xl border border-white/[0.07] bg-black/20 p-4">
             <div class="flex items-center justify-between">
-              <p class="text-[10px] font-bold tracking-[0.12em] text-muted-foreground">INPUT SURFACE</p>
-              <Badge variant="success">可审计</Badge>
+              <p class="text-[10px] font-bold tracking-[0.12em] text-muted-foreground">{{ t('workbench.inputSurface') }}</p>
+              <Badge variant="success">{{ t('workbench.auditable') }}</Badge>
             </div>
             <div class="mt-3 space-y-2 font-mono text-[10px] text-foreground/70">
               <p><span class="text-primary">GET</span> /gh/&lt;github-url&gt;</p>
@@ -120,7 +122,7 @@ onBeforeUnmount(() => {
 
           <div class="mt-6 flex items-start gap-2 text-[10px] leading-5 text-muted-foreground">
             <ShieldCheck class="mt-0.5 size-3.5 shrink-0 text-primary" />
-            不允许 POST、请求正文、Cookie、Authorization 透传与任意目标主机。
+            {{ t('workbench.warning') }}
           </div>
         </aside>
       </div>
