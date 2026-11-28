@@ -52,7 +52,7 @@ const { t } = useI18n()
 
         <div class="fade-up fade-up-delay-4 mt-10 grid max-w-xl grid-cols-3 divide-x divide-white/[0.08] rounded-2xl border border-white/[0.07] bg-white/[0.025] py-4 backdrop-blur">
           <div class="px-4">
-            <p class="font-display text-xl font-bold text-foreground">6</p>
+            <p class="font-display text-xl font-bold text-foreground">1</p>
             <p class="mt-1 text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">{{ t('hero.stats.concurrent') }}</p>
           </div>
           <div class="px-4">

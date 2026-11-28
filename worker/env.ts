@@ -11,6 +11,7 @@ export interface Env {
   MULTI_THREAD_MAX_BYTES?: string
   RANGE_PART_BYTES?: string
   RANGE_CONCURRENCY?: string
+  RANGE_MODE?: string
   API_TIMEOUT_MS?: string
   DOWNLOAD_RATE_LIMITER?: RateLimiterBinding
   API_RATE_LIMITER?: RateLimiterBinding
@@ -32,6 +33,7 @@ export function getRuntimeConfig(env: Env) {
     multiThreadMaxBytes: integer(env.MULTI_THREAD_MAX_BYTES, 33_554_432, 1_048_576, 536_870_912),
     rangePartBytes: integer(env.RANGE_PART_BYTES, 2_097_152, 524_288, 8_388_608),
     rangeConcurrency: integer(env.RANGE_CONCURRENCY, 6, 2, 6),
+    rangeDownloadMode: env.RANGE_MODE === 'range' ? 'range' : 'single',
     apiTimeoutMs: integer(env.API_TIMEOUT_MS, 15_000, 3_000, 30_000),
   }
 }

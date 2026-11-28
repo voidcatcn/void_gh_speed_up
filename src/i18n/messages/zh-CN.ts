@@ -2,7 +2,7 @@ export default {
   meta: {
     title: 'Void GH Speed Up · GitHub 下载加速',
     description:
-      '面向中国大陆访问场景的 GitHub 下载加速器。静态优先、严格白名单、多层缓存与 6 路并发 Range 下载。',
+      '面向中国大陆访问场景的 GitHub 下载加速器。静态优先、严格白名单、多层缓存、单流优先下载与可选 6 路 Range。',
   },
   common: {
     switchLanguage: '切换语言',
@@ -32,7 +32,7 @@ export default {
     start: '开始转换',
     architecture: '查看缓存架构',
     stats: {
-      concurrent: '并发出站连接',
+      concurrent: '默认下载流',
       hosts: '精确主机白名单',
       static: '静态资源 Worker 次数',
     },
@@ -49,8 +49,8 @@ export default {
       allowlist: '白名单',
       cacheKey: '缓存键',
       canonicalUrl: '规范化 URL',
-      rangeLanes: 'Range 通道',
-      sixConcurrent: '6 路并发',
+      rangeLanes: 'Range 模式',
+      sixConcurrent: '单流优先',
       securityGate: '安全入口',
       noOpenProxy: '无开放代理 · 无凭据透传',
     },
@@ -78,7 +78,7 @@ export default {
       },
       upstream: {
         title: 'GitHub 上游',
-        copy: '单段或 6 路并发分片',
+        copy: '单流优先 · 可选 6 路并发',
       },
     },
     inputSurface: '输入范围',
@@ -209,8 +209,8 @@ export default {
       text: '浏览器缓存命中不会进入 Worker。Cache API 命中仍计入请求；Workers Cache 可跳过 Worker 执行，但官方仍按标准请求计费，且会让 Static Assets 转为计费，因此默认关闭。真正完全免费的是静态 Assets 与浏览器本地缓存命中。',
     },
     concurrency: {
-      title: '6 路并发，直接吃满平台上限',
-      text: 'Cloudflare 对单次 Worker 调用最多允许 6 条并发出站连接。默认把 6 路额度全部交给 Range 下载；HEAD、重定向和所有子请求共享这份额度，不是每片各 6 条。',
+      title: '单流优先，6 路作为可选加速',
+      text: 'GitHub CDN 的单流通常具有更低首字节延迟和更少调度开销，因此默认使用单流。设置 RANGE_MODE=range 后，4–32 MiB 文件可启用最多 6 路并发 Range；HEAD、重定向和所有子请求共享平台 6 连接额度。',
     },
     flow: {
       staticAssets: '静态资源',

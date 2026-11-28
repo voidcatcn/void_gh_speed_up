@@ -183,10 +183,14 @@ If-Modified-Since: Wed, 01 Jan 2025 00:00:00 GMT
 ### 大小与并发限制
 
 - 默认单文件上限：512 MiB。
+- 默认下载模式：单流 `single`，避免 HEAD 探测和 Range 重组带来的首字节延迟。
+- 设置 `RANGE_MODE=range` 后启用可选分片模式。
 - 默认分片范围：4 MiB 至 32 MiB。
 - 默认分片大小：2 MiB。
 - 每次 Worker 调用最多 6 条并发出站连接。
 - 超过分片上限的文件使用单流下载。
+
+本机对比同一个约 15 MiB Release 资产：单流总耗时 28.3s、TTFB 0.29s；6 路 Range 为 32.6s、TTFB 5.54s。实际结果会随地区和网络变化，因此 Range 模式保留为显式选项。
 
 ## GET /api/health
 
@@ -218,6 +222,7 @@ HEAD /api/health
     "maxDownloadBytes": 536870912
   },
   "acceleration": {
+    "rangeMode": "single",
     "concurrentRangeWorkers": 6,
     "multiThreadBytes": [4194304, 33554432],
     "partBytes": 2097152
@@ -234,6 +239,7 @@ HEAD /api/health
 | `security.allowedHosts` | string[] | 允许的初始 GitHub 主机 |
 | `security.methods` | string[] | 下载接口允许的方法 |
 | `security.maxDownloadBytes` | integer | 单文件字节上限 |
+| `acceleration.rangeMode` | string | `single` 或 `range` |
 | `acceleration.concurrentRangeWorkers` | integer | 逻辑 Range 并发数 |
 | `acceleration.multiThreadBytes` | [integer, integer] | 启用分片的文件大小范围 |
 | `acceleration.partBytes` | integer | 每个分片的字节大小 |

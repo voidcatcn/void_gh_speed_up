@@ -2,7 +2,7 @@ export default {
   meta: {
     title: 'Void GH Speed Up · GitHub Download Accelerator',
     description:
-      'A security-first GitHub download accelerator for Cloudflare Edge with static-first delivery, strict allowlists, layered caching, and six concurrent Range lanes.',
+      'A security-first GitHub download accelerator with static-first delivery, strict allowlists, layered caching, single-stream downloads by default, and optional six-lane Range mode.',
   },
   common: {
     switchLanguage: 'Switch language',
@@ -32,7 +32,7 @@ export default {
     start: 'Convert a link',
     architecture: 'Explore the cache',
     stats: {
-      concurrent: 'Concurrent outbound lanes',
+      concurrent: 'Default download stream',
       hosts: 'Exact host allowlist',
       static: 'Static asset Worker calls',
     },
@@ -49,8 +49,8 @@ export default {
       allowlist: 'Allowlist',
       cacheKey: 'Cache key',
       canonicalUrl: 'canonical URL',
-      rangeLanes: 'Range lanes',
-      sixConcurrent: '6 concurrent',
+      rangeLanes: 'Range mode',
+      sixConcurrent: 'single-first',
       securityGate: 'Security gate',
       noOpenProxy: 'No open proxy · no credential relay',
     },
@@ -78,7 +78,7 @@ export default {
       },
       upstream: {
         title: 'GitHub upstream',
-        copy: 'Single stream or six Range lanes',
+        copy: 'Single-stream first · optional six lanes',
       },
     },
     inputSurface: 'Input surface',
@@ -209,8 +209,8 @@ export default {
       text: 'A browser cache hit never reaches the Worker. A Cache API hit still counts as a request. Workers Cache can skip Worker execution, but Cloudflare still bills a standard request and makes Static Assets billable, so it remains disabled by default. Only Static Assets and browser cache hits are fully free.',
     },
     concurrency: {
-      title: 'Six lanes, fully using the platform ceiling',
-      text: 'Cloudflare allows up to six simultaneous outbound connections per Worker invocation. All six lanes are assigned to Range downloads by default. HEAD, redirects, and every subrequest share the same budget; it is not six connections per part.',
+      title: 'Single-stream first, six lanes as an option',
+      text: 'The GitHub CDN usually delivers lower time-to-first-byte and less scheduling overhead with one stream, so single-stream is the default. Set RANGE_MODE=range to enable up to six concurrent Range lanes for 4–32 MiB files. HEAD, redirects, and every subrequest share the platform limit of six connections.',
     },
     flow: {
       staticAssets: 'STATIC ASSETS',

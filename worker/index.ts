@@ -111,6 +111,7 @@ function healthResponse(request: Request, env: Env, requestId: string): Response
         maxDownloadBytes: config.maxDownloadBytes,
       },
       acceleration: {
+        rangeMode: config.rangeDownloadMode,
         concurrentRangeWorkers: config.rangeConcurrency,
         multiThreadBytes: [config.multiThreadMinBytes, config.multiThreadMaxBytes],
         partBytes: config.rangePartBytes,

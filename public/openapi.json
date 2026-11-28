@@ -381,8 +381,13 @@
           "acceleration": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["concurrentRangeWorkers", "multiThreadBytes", "partBytes"],
+            "required": ["rangeMode", "concurrentRangeWorkers", "multiThreadBytes", "partBytes"],
             "properties": {
+              "rangeMode": {
+                "type": "string",
+                "enum": ["single", "range"],
+                "description": "single is the default; range enables optional multi-lane Range downloads"
+              },
               "concurrentRangeWorkers": {
                 "type": "integer",
                 "minimum": 2,

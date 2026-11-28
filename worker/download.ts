@@ -613,6 +613,13 @@ async function buildSegmentedResponse(
     pending.set(index, promise)
   }
 
+  const fillWindow = (): void => {
+    while (pending.size < config.rangeConcurrency && nextPart < partCount) {
+      launch(nextPart)
+      nextPart += 1
+    }
+  }
+
   const first = await fetchRangePart(
     probe.finalUrl,
     0,
@@ -626,13 +633,6 @@ async function buildSegmentedResponse(
     await Promise.allSettled([...pending.values()])
     throw error
   })
-
-  const fillWindow = (): void => {
-    while (pending.size < config.rangeConcurrency && nextPart < partCount) {
-      launch(nextPart)
-      nextPart += 1
-    }
-  }
 
   fillWindow()
 
@@ -710,11 +710,13 @@ export async function handleDownload(
       }
     }
 
-    if (source.kind !== 'api') {
+    const config = getRuntimeConfig(env)
+
+    if (source.kind !== 'api' && config.rangeDownloadMode === 'range') {
       const probe = await probeUpstream(source, env)
 
       if (probe) {
-        if (probe.size > getRuntimeConfig(env).maxDownloadBytes) {
+        if (probe.size > config.maxDownloadBytes) {
           throw new DownloadError(413, 'download_too_large', '文件超过当前代理的下载大小上限。')
         }
 
@@ -729,8 +731,8 @@ export async function handleDownload(
 
         if (
           !range &&
-          probe.size >= getRuntimeConfig(env).multiThreadMinBytes &&
-          probe.size <= getRuntimeConfig(env).multiThreadMaxBytes
+          probe.size >= config.multiThreadMinBytes &&
+          probe.size <= config.multiThreadMaxBytes
         ) {
           try {
             return await buildSegmentedResponse(

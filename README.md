@@ -1,6 +1,6 @@
 # void_gh_speed_up
 
-面向公开 GitHub 下载场景的 Cloudflare Workers 边缘加速器。静态首页优先、严格输入白名单、浏览器与 Edge 双层缓存、Range 断点续传，以及单次请求最多 6 路并发出站下载。
+面向公开 GitHub 下载场景的 Cloudflare Workers 边缘加速器。静态首页优先、严格输入白名单、浏览器与 Edge 双层缓存、Range 断点续传，以及单流优先、可选 6 路并发的下载模式。
 
 > 安全第一，稳定第二，性能第三。它不是开放反向代理，也不支持私有仓库下载。
 
@@ -13,7 +13,7 @@
 - Release 解析才调用只读 Worker API，并对结果做字段筛选和短暂缓存。
 - 仅放行 GitHub 源码归档、Release 资产、Commit/Blob 文件、Gist Raw 与受限公开 API。
 - 下载支持 `ETag`、`Last-Modified`、单段 `Range` 断点续传和条件请求 `304`。
-- Worker 上游下载支持最多 6 路并发 Range 任务、2 MiB 分片和一次失败重试。
+- 默认使用低延迟单流下载；设置 `RANGE_MODE=range` 后可启用最多 6 路并发 Range 任务。
 - 浏览器缓存、Cloudflare Cache API、GitHub 条件请求三层收敛。
 - 精确主机与路径白名单、重定向复验、大小上限、按 IP 限流、CORS 白名单。
 - 不转发 Cookie、客户端 `Authorization`、请求正文或敏感请求头。
@@ -89,21 +89,36 @@ GitHub / codeload / release-assets
 - `cross_version_cache: false` 让每次部署使用独立缓存，避免旧代码响应跨版本污染；设为 `true` 可跨版本复用但需要自行处理失效。
 - 启用前应重新验证 Range、大文件、`HEAD` 与 `304` 行为。参考 [Cloudflare Workers Cache 官方文档](https://developers.cloudflare.com/workers/cache/)。
 
-## 关于 6 路并发
+## 下载模式与性能
 
-代码默认同时创建最多 6 个 Range 任务，每片默认 2 MiB：
+`RANGE_MODE=single` 是默认值。原因不是简单保守，而是实测发现 GitHub CDN 的单流路径通常更快：
 
-- `RANGE_CONCURRENCY=6`
-- Cloudflare Workers **每次调用**最多允许 **6 条并发出站连接**。
-- 这里的“每次调用”通常对应一个入站 HTTP 请求；不是每个 Range 任务各自 6 条，也不是整个 Worker、整个账号共享 6 条。
-- HEAD 探测、重定向和所有上游 `fetch` 子请求共享这 6 个连接额度。进入 Range 阶段后没有其他并发上游请求，因此可把 6 路全部用于下载。
-- 若客户端同时发起多个代理下载请求，每次 Worker 调用分别拥有自己的 6 路额度；平台级子请求总量限制仍然独立生效。
-- 代码会把 `RANGE_CONCURRENCY` 硬性夹到 `2..6`，即使配置成更大的值也不会超额声称并发。
-- 首片会先验证 `206 Partial Content` 与 `Content-Range`，失败时回退为单流下载。
-- 默认只对 `4 MiB` 到 `32 MiB` 的文件启用分片；更大文件走安全单流，减少 Range 重组开销、Workers 内存和子请求数量。
-- 单片从 1 MiB 提升到 2 MiB，在保持 6 路并发的同时减少请求次数、分片校验和流调度开销，更适合 CPU 优先场景。
-- 上游 Range 响应带精确 `Content-Length` 时使用运行时原生 `arrayBuffer()` 收集，避免在 JavaScript 中再次逐块复制整片数据；缺少长度时才走安全的手动限流路径。
-- Workers Paid 计划可提高 `MULTI_THREAD_MAX_BYTES`，但仍需同时考虑单次调用 1,000 子请求上限、Cache API 对象上限和 Region 带宽。
+| 路径 | 总耗时 | 首字节 TTFB |
+| --- | ---: | ---: |
+| GitHub 直连 | 31.7s | 0.93s |
+| Worker 6 路 Range | 32.6s | 5.54s |
+| Worker 单流（默认，含缓存写入） | 29.6s | 0.62s |
+| Worker Cache API 命中 | 0.074s | 0.014s |
+
+这是本机 Wrangler 环境对同一个约 15 MiB Release 资产的对比，不代表所有地区，但清楚暴露了两个瓶颈：
+
+1. 旧 Range 实现要等完整首片才能开始响应，TTFB 被 2 MiB 分片串行拖慢。
+2. 多条 Range 请求增加了请求调度、内存组装和后端连接开销；GitHub CDN 已足够快时不会带来吞吐收益。
+
+当前优化：
+
+- 默认完全跳过 HEAD 探测和 Range 组装，直接流式 GET。
+- 已知 `Content-Length` 时直接流式返回，未知长度才启用字节计数保护。
+- 浏览器缓存和 Worker Cache API 仍正常工作。
+- 可选 `RANGE_MODE=range`：只对 4–32 MiB 文件启用分片，2 MiB 分片，最多 6 路。
+- Range 模式先单独完成首片，避免首片与其余连接争抢带宽而恶化 TTFB。
+- 首片验证失败时回退单流；Range 响应强制 `no-store`，避免污染整文件缓存。
+
+如要显式启用 6 路模式：
+
+```text
+RANGE_MODE=range
+```
 
 ## 缓存策略
 
@@ -175,6 +190,7 @@ npm run deploy:dry
 | `MULTI_THREAD_MAX_BYTES` | `33554432` | 启用分片的最大文件大小，默认 32 MiB |
 | `RANGE_PART_BYTES` | `2097152` | 每个 Range 分片大小，默认 2 MiB |
 | `RANGE_CONCURRENCY` | `6` | 每次 Worker 调用的并发出站连接；代码上限 6 |
+| `RANGE_MODE` | `single` | `single` 单流优先；`range` 启用可选 6 路 Range |
 | `API_TIMEOUT_MS` | `15000` | GitHub API 连接超时 |
 
 默认限流规则在 `wrangler.jsonc`：
@@ -264,7 +280,7 @@ npx wrangler deploy --dry-run --outdir .wrangler/dry-run
 - 390px 与 1440px 视口无横向溢出。
 - 链接转换与 Release 解析可交互。
 - 浏览器缓存头、304 条件请求、单段 206 与 Cache API HIT 正常。
-- 14 MiB Release 文件使用 Range 队列完整下载，随后缓存命中返回相同字节数。
+- 约 15 MiB Release 文件在直连、单流 Worker 与可选 6 路 Range 模式下均完整下载并完成耗时对比。
 
 ## 项目结构
 
@@ -285,7 +301,7 @@ wrangler.jsonc           Workers / Assets / Rate Limit 配置
 - 只代理公开内容；私有仓库和需要用户凭据的资产不会放行。
 - GitHub API 匿名配额很低，生产部署应配置公开仓库只读 Token。
 - Cloudflare Cache API 的可用容量、对象大小和子请求上限取决于账户计划与区域。
-- 分片下载依赖上游正确支持 Range；不支持时会自动回退为单流。
+- `RANGE_MODE=range` 时依赖上游正确支持 Range；不支持时会自动回退为单流。
 - 浏览器是否复用大文件缓存由浏览器策略决定；响应头已提供强缓存语义，但客户端仍可主动清理或禁用缓存。
 
 ## 合规

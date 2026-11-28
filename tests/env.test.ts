@@ -17,10 +17,17 @@ describe('runtime concurrency configuration', () => {
     expect(getRuntimeConfig({ ...baseEnv, RANGE_CONCURRENCY: '1' }).rangeConcurrency).toBe(2)
   })
 
-  it('enables six-way range downloads for files up to 32 MiB by default', () => {
+  it('keeps tuned range limits available while defaulting to single-stream mode', () => {
     const config = getRuntimeConfig(baseEnv)
     expect(config.multiThreadMinBytes).toBe(4 * 1024 * 1024)
     expect(config.multiThreadMaxBytes).toBe(32 * 1024 * 1024)
     expect(config.rangePartBytes).toBe(2 * 1024 * 1024)
+    expect(config.rangeDownloadMode).toBe('single')
+  })
+
+  it('enables multi-range downloads only when explicitly requested', () => {
+    expect(getRuntimeConfig({ ...baseEnv, RANGE_MODE: 'range' }).rangeDownloadMode).toBe('range')
+    expect(getRuntimeConfig({ ...baseEnv, RANGE_MODE: 'single' }).rangeDownloadMode).toBe('single')
+    expect(getRuntimeConfig({ ...baseEnv, RANGE_MODE: 'invalid' }).rangeDownloadMode).toBe('single')
   })
 })

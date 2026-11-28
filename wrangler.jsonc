@@ -52,6 +52,7 @@
     "MULTI_THREAD_MAX_BYTES": "33554432",
     "RANGE_PART_BYTES": "2097152",
     "RANGE_CONCURRENCY": "6",
+    "RANGE_MODE": "single",
     "API_TIMEOUT_MS": "15000"
   }
 }

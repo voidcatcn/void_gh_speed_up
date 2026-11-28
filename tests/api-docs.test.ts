@@ -48,6 +48,7 @@ describe('API documentation', () => {
       '/api/release',
       '/api/resolve',
     ])
+    expect(JSON.stringify(spec)).toContain('"rangeMode"')
   })
 
   it('has no unresolved local OpenAPI references', () => {
