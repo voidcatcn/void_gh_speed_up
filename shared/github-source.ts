@@ -510,6 +510,15 @@ export function parseMirrorPath(pathname: string): string | null {
   return `https://${value}`
 }
 
+export function parseHttpsPrefixedPath(pathname: string): string | null {
+  if (!pathname.startsWith('/https://')) {
+    return null
+  }
+
+  const value = pathname.slice(1)
+  return value.length > 'https://'.length ? value : null
+}
+
 export function buildCacheControl(profile: CacheProfile): string {
   const policy = CACHE_POLICY[profile]
   const immutable = profile === 'immutable' ? ', immutable' : ''

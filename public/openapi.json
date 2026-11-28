@@ -1,0 +1,714 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "void_gh_speed_up API",
+    "version": "1.0.0",
+    "description": "Read-only GitHub acceleration APIs. Public download mirror routes are documented in docs/API.md and listed in x-mirror-routes.",
+    "license": {
+      "name": "MPL-2.0",
+      "identifier": "MPL-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{domain}",
+      "description": "Deployed public domain",
+      "variables": {
+        "domain": {
+          "default": "gh.example.com",
+          "description": "Custom domain or workers.dev hostname"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Runtime and acceleration configuration"
+    },
+    {
+      "name": "Resolve",
+      "description": "Strict GitHub input validation and mirror path generation"
+    },
+    {
+      "name": "Release",
+      "description": "Filtered public Release metadata"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["Health"],
+        "operationId": "getHealth",
+        "summary": "Get service health",
+        "description": "Returns security limits, acceleration settings, and whether rate limiting is configured. Secrets are never returned.",
+        "responses": {
+          "200": {
+            "description": "Current service configuration",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "head": {
+        "tags": ["Health"],
+        "operationId": "headHealth",
+        "summary": "Get service health headers",
+        "responses": {
+          "200": {
+            "description": "Headers for the health response without a body",
+            "headers": {
+              "Cache-Control": {
+                "schema": { "type": "string" },
+                "description": "no-store"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "options": {
+        "tags": ["Health"],
+        "operationId": "optionsHealth",
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          }
+        }
+      }
+    },
+    "/api/resolve": {
+      "get": {
+        "tags": ["Resolve"],
+        "operationId": "resolveGitHubUrl",
+        "summary": "Validate a GitHub URL",
+        "description": "Validates a GitHub URL without contacting GitHub and returns its source kind, cache policy, and host-based public mirror path.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/GitHubUrlQuery"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Validated source",
+            "headers": {
+              "Cache-Control": {
+                "schema": { "type": "string" }
+              },
+              "X-GH-Proxy-Cache": {
+                "$ref": "#/components/headers/XGHProxyCache"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidSource"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "options": {
+        "tags": ["Resolve"],
+        "operationId": "optionsResolve",
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          }
+        }
+      }
+    },
+    "/api/release": {
+      "get": {
+        "tags": ["Release"],
+        "operationId": "getRelease",
+        "summary": "Get public Release metadata",
+        "description": "Resolves the latest public Release or a specific Release tag. Only filtered fields are returned. At most 100 assets are included.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReleaseTargetQuery"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered Release metadata",
+            "headers": {
+              "Cache-Control": {
+                "schema": { "type": "string" }
+              },
+              "CDN-Cache-Control": {
+                "schema": { "type": "string" }
+              },
+              "X-GH-Proxy-Cache": {
+                "$ref": "#/components/headers/XGHProxyCache"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidReleaseTarget"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/ReleaseNotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/GitHubUpstreamError"
+          },
+          "503": {
+            "$ref": "#/components/responses/GitHubRateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/GitHubTimeout"
+          }
+        }
+      },
+      "options": {
+        "tags": ["Release"],
+        "operationId": "optionsRelease",
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "GitHubUrlQuery": {
+        "name": "url",
+        "in": "query",
+        "required": true,
+        "description": "Original HTTPS GitHub URL. Only this query parameter is allowed.",
+        "schema": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 4096
+        },
+        "example": "https://github.com/octocat/Hello-World/blob/master/README"
+      },
+      "ReleaseTargetQuery": {
+        "name": "url",
+        "in": "query",
+        "required": true,
+        "description": "owner/repo, GitHub repository URL, Release page URL, or allowed public API repository URL.",
+        "schema": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "examples": {
+          "shorthand": {
+            "value": "cli/cli"
+          },
+          "taggedRelease": {
+            "value": "https://github.com/cli/cli/releases/tag/v2.106.0"
+          }
+        }
+      }
+    },
+    "headers": {
+      "XRequestId": {
+        "description": "Request correlation identifier",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "XGHProxyCache": {
+        "description": "Internal cache status. BYPASS is used for non-download JSON responses.",
+        "schema": {
+          "type": "string",
+          "enum": ["HIT", "MISS", "BYPASS"]
+        }
+      },
+      "RetryAfter": {
+        "description": "Seconds to wait before retrying",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "schemas": {
+      "SourceKind": {
+        "type": "string",
+        "enum": ["archive", "release-asset", "raw-file", "gist", "api", "repository", "release-page"]
+      },
+      "CacheProfile": {
+        "type": "string",
+        "enum": ["immutable", "release", "mutable", "api"]
+      },
+      "ApiError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ok", "error"],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code",
+                "examples": ["host_not_allowed", "release_not_found", "rate_limited"]
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable message. Clients should branch on code instead."
+              }
+            }
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ok", "service", "version", "security", "acceleration", "rateLimiting"],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "service": {
+            "type": "string",
+            "const": "void-gh-speed-up"
+          },
+          "version": {
+            "type": "string"
+          },
+          "security": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["allowedHosts", "methods", "maxDownloadBytes"],
+            "properties": {
+              "allowedHosts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["GET", "HEAD"]
+                }
+              },
+              "maxDownloadBytes": {
+                "type": "integer",
+                "minimum": 1048576
+              }
+            }
+          },
+          "acceleration": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["concurrentRangeWorkers", "multiThreadBytes", "partBytes"],
+            "properties": {
+              "concurrentRangeWorkers": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 6
+              },
+              "multiThreadBytes": {
+                "type": "array",
+                "prefixItems": [
+                  { "type": "integer" },
+                  { "type": "integer" }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "partBytes": {
+                "type": "integer",
+                "minimum": 524288
+              }
+            }
+          },
+          "rateLimiting": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ResolveResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ok", "source"],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "proxyable", "proxyPath", "cacheProfile", "browserMaxAge", "edgeMaxAge", "convertedFromBlob"],
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/SourceKind"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "repo": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "proxyable": {
+                "type": "boolean"
+              },
+              "proxyPath": {
+                "type": ["string", "null"],
+                "description": "Relative host-based mirror path"
+              },
+              "cacheProfile": {
+                "$ref": "#/components/schemas/CacheProfile"
+              },
+              "browserMaxAge": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "edgeMaxAge": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "convertedFromBlob": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "ReleaseAsset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "size", "downloadCount", "contentType", "proxyPath"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "downloadCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "contentType": {
+            "type": ["string", "null"]
+          },
+          "proxyPath": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["owner", "repo", "tag", "name", "publishedAt", "prerelease", "htmlUrl", "sourceArchivePaths", "assets", "truncated"],
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "prerelease": {
+            "type": "boolean"
+          },
+          "htmlUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "sourceArchivePaths": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["zip", "tarGz"],
+            "properties": {
+              "zip": {
+                "type": "string"
+              },
+              "tarGz": {
+                "type": "string"
+              }
+            }
+          },
+          "assets": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ReleaseAsset"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReleaseResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ok", "release"],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "release": {
+            "$ref": "#/components/schemas/ReleaseInfo"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Preflight": {
+        "description": "CORS preflight response",
+        "headers": {
+          "Access-Control-Allow-Methods": {
+            "schema": { "type": "string" }
+          },
+          "Access-Control-Allow-Headers": {
+            "schema": { "type": "string" }
+          },
+          "Access-Control-Max-Age": {
+            "schema": { "type": "integer" }
+          }
+        }
+      },
+      "InvalidSource": {
+        "description": "Invalid or unsupported GitHub source",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "InvalidReleaseTarget": {
+        "description": "Invalid repository or Release target",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "ReleaseNotFound": {
+        "description": "No public Release or repository was found",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "OriginNotAllowed": {
+        "description": "Browser Origin is not in the CORS allowlist",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "Request method is not allowed",
+        "headers": {
+          "Allow": {
+            "schema": { "type": "string" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "UriTooLong": {
+        "description": "Input URL exceeds the safety limit",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Worker rate limit exceeded",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "GitHubUpstreamError": {
+        "description": "GitHub API or filtering failed",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "GitHubRateLimited": {
+        "description": "GitHub API quota exhausted or upstream rate limited",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "GitHubTimeout": {
+        "description": "GitHub API request timed out",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected server error",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      }
+    }
+  },
+  "x-mirror-routes": [
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/github.com/{owner}/{repo}/archive/{ref}.zip",
+      "description": "GitHub source archive"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/https://github.com/{owner}/{repo}/{path}",
+      "description": "HTTPS-prefixed mirror alias for GitHub URLs"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/github.com/{owner}/{repo}/archive/{ref}.tar.gz",
+      "description": "GitHub source archive"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/github.com/{owner}/{repo}/releases/download/{tag}/{asset}",
+      "description": "GitHub Release asset"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/github.com/{owner}/{repo}/blob/{ref}/{filePath}",
+      "description": "GitHub Blob URL converted to raw.githubusercontent.com upstream"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/gist.githubusercontent.com/{owner}/{gistId}/raw/{filePath}",
+      "description": "Gist raw file"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/api.github.com/repos/{owner}/{repo}",
+      "description": "Allowlisted public GitHub API metadata"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/gh/https://github.com/{path}",
+      "description": "Legacy compatibility route. New URLs must use /github.com/{path}."
+    }
+  ]
+}

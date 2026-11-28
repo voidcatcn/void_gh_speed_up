@@ -4,6 +4,8 @@
 
 > 安全第一，稳定第二，性能第三。它不是开放反向代理，也不支持私有仓库下载。
 
+完整接口文档：[docs/API.md](./docs/API.md) · OpenAPI 3.1：[public/openapi.json](./public/openapi.json)（部署后可通过 `/openapi.json` 访问）
+
 ## 功能
 
 - 静态 Vue 首页由 Workers Static Assets 直接服务，不进入动态 Worker。
@@ -193,6 +195,8 @@ GET  /github.com/owner/repo/archive/main.zip
 ```
 
 公开加速地址现在使用 `https://<domain>/github.com/...`，不再生成 `/gh/https://github.com/...`。服务端仍保留旧 `/gh/...` 与 `/gh?url=...` 作为兼容入口。
+
+带完整 HTTPS 前缀的 `https://<domain>/https://github.com/...` 同样可用，适合直接拼接原始 GitHub URL；首页仍优先生成更简洁的 `/github.com/...` 形式。
 
 支持单段 Range：
 

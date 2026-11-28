@@ -16,6 +16,7 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:8787',
       '/gh': 'http://127.0.0.1:8787',
       '/github.com': 'http://127.0.0.1:8787',
+      '^/https://': 'http://127.0.0.1:8787',
       '/gist.githubusercontent.com': 'http://127.0.0.1:8787',
       '/api.github.com': 'http://127.0.0.1:8787',
     },

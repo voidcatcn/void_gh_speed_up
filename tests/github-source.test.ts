@@ -4,6 +4,7 @@ import {
   buildProxyPath,
   GitHubSourceError,
   normalizeGitHubInput,
+  parseHttpsPrefixedPath,
   parseMirrorPath,
   parseReleaseTarget,
 } from '../shared/github-source'
@@ -165,5 +166,22 @@ describe('parseMirrorPath', () => {
     expect(parseMirrorPath('/github.com')).toBeNull()
     expect(parseMirrorPath('/gh/github.com/repo.zip')).toBeNull()
     expect(parseMirrorPath('/')).toBeNull()
+  })
+})
+
+describe('parseHttpsPrefixedPath', () => {
+  it('accepts an unmodified HTTPS URL after the mirror origin', () => {
+    expect(parseHttpsPrefixedPath('/https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip')).toBe(
+      'https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip',
+    )
+    expect(parseHttpsPrefixedPath('/https://gist.githubusercontent.com/voidcatcn/abc/raw/file.txt')).toBe(
+      'https://gist.githubusercontent.com/voidcatcn/abc/raw/file.txt',
+    )
+  })
+
+  it('rejects malformed or insecure prefixed paths', () => {
+    expect(parseHttpsPrefixedPath('/http://github.com/voidcatcn/void_gh_speed_up')).toBeNull()
+    expect(parseHttpsPrefixedPath('/https://')).toBeNull()
+    expect(parseHttpsPrefixedPath('/github.com/voidcatcn/void_gh_speed_up')).toBeNull()
   })
 })

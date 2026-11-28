@@ -16,6 +16,7 @@
       "/gh/*",
       "/github.com",
       "/github.com/*",
+      "/https://*",
       "/gist.githubusercontent.com",
       "/gist.githubusercontent.com/*",
       "/api.github.com",
