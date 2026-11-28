@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 const openApiPath = new URL('../public/openapi.json', import.meta.url)
 const markdownPath = new URL('../docs/API.md', import.meta.url)
+const docsPagePath = new URL('../docs/index.html', import.meta.url)
 
 function readJson<T>(url: URL): T {
   return JSON.parse(readFileSync(url, 'utf8')) as T
@@ -66,5 +67,14 @@ describe('API documentation', () => {
     expect(markdown).toContain('GET /api/resolve')
     expect(markdown).toContain('GET /api/release')
     expect(markdown).not.toContain('GET  /gh/https://github.com')
+  })
+
+  it('ships a standalone documentation page entry', () => {
+    const page = readFileSync(docsPagePath, 'utf8')
+    const siteLinks = readFileSync(new URL('../src/lib/site-links.ts', import.meta.url), 'utf8')
+
+    expect(page).toContain('/src/docs/main.ts')
+    expect(page).toContain('API 文档')
+    expect(siteLinks).toContain("API_DOCS_URL = '/docs/'")
   })
 })

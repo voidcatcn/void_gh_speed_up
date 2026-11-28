@@ -26,7 +26,7 @@ const { t } = useI18n()
         <a class="nav-link" href="#workbench">{{ t('header.workbench') }}</a>
         <a class="nav-link" href="#architecture">{{ t('header.architecture') }}</a>
         <a class="nav-link" href="#security">{{ t('header.security') }}</a>
-        <a class="nav-link" :href="API_DOCS_URL" target="_blank" rel="noopener noreferrer">{{ t('common.apiDocs') }}</a>
+        <a class="nav-link" :href="API_DOCS_URL">{{ t('common.apiDocs') }}</a>
       </nav>
 
       <div class="flex items-center gap-2">

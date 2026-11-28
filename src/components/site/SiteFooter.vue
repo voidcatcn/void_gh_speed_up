@@ -45,8 +45,8 @@ const { t } = useI18n()
             <a :href="REPO_URL" target="_blank" rel="noopener noreferrer" class="footer-link">
               <GithubMark class="size-3.5" />{{ t('footer.githubRepo') }}<ArrowUpRight class="size-3" />
             </a>
-            <a :href="API_DOCS_URL" target="_blank" rel="noopener noreferrer" class="footer-link">
-              <BookOpen class="size-3.5" />{{ t('common.apiDocs') }}<ArrowUpRight class="size-3" />
+            <a :href="API_DOCS_URL" class="footer-link">
+              <BookOpen class="size-3.5" />{{ t('common.apiDocs') }}
             </a>
             <a :href="OPENAPI_URL" target="_blank" rel="noopener noreferrer" class="footer-link">
               {{ t('footer.openapi') }}<ArrowUpRight class="size-3" />

@@ -4,7 +4,7 @@
 
 > 安全第一，稳定第二，性能第三。它不是开放反向代理，也不支持私有仓库下载。
 
-完整接口文档：[docs/API.md](./docs/API.md) · OpenAPI 3.1：[public/openapi.json](./public/openapi.json)（部署后可通过 `/openapi.json` 访问）
+站内 API 文档：`/docs/` · OpenAPI 3.1：`/openapi.json` · 源文件：[docs/API.md](./docs/API.md)
 
 ## 功能
 

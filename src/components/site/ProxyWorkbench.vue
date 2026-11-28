@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
           <div class="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-5">
             <p class="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground">{{ t('workbench.footer') }}</p>
             <div class="flex flex-wrap items-center gap-4">
-              <a :href="API_DOCS_URL" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline">
+              <a :href="API_DOCS_URL" class="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline">
                 <BookOpen class="size-3" />
                 {{ t('common.apiDocs') }}
               </a>
