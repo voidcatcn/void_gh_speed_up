@@ -1,0 +1,6 @@
+# 仅用于本地开发。生产环境请使用 wrangler secret put GITHUB_TOKEN。
+# 强烈建议使用只拥有公开仓库只读权限的 fine-grained PAT。
+# GITHUB_TOKEN=github_pat_replace_me
+
+# 需要跨域调用 API 时，填写逗号分隔的完整 Origin。
+# ALLOWED_ORIGINS=https://example.com

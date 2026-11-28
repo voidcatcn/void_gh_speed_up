@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { ArrowUpRight, Heart, ShieldCheck, Zap } from '@lucide/vue'
+import GithubMark from '@/components/icons/GithubMark.vue'
+import BrandMark from '@/components/icons/BrandMark.vue'
+
+const repoUrl = 'https://github.com/voidcatcn/void_gh_speed_up'
+const year = new Date().getFullYear()
+</script>
+
+<template>
+  <footer class="border-t border-white/[0.07] bg-[#070b0f]/60">
+    <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <div class="grid gap-10 md:grid-cols-[1.3fr_0.7fr_0.7fr]">
+        <div>
+          <a href="/" class="flex items-center gap-3" aria-label="返回首页">
+            <BrandMark class="size-10" />
+            <span>
+              <span class="block font-display text-sm font-bold tracking-[0.16em] text-foreground">VOID / GH</span>
+              <span class="mt-1 block text-[10px] font-semibold tracking-[0.18em] text-muted-foreground">EDGE ACCELERATOR</span>
+            </span>
+          </a>
+          <p class="mt-5 max-w-sm text-xs leading-6 text-muted-foreground">
+            为 GitHub 公开下载设计的静态优先边缘加速器。安全第一，稳定第二，性能第三。
+          </p>
+          <div class="mt-5 flex flex-wrap gap-2">
+            <span class="footer-chip"><ShieldCheck class="size-3" />Strict allowlist</span>
+            <span class="footer-chip"><Zap class="size-3" />Edge cached</span>
+          </div>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold tracking-[0.16em] text-muted-foreground">NAVIGATE</p>
+          <nav class="mt-4 flex flex-col items-start gap-3 text-xs text-foreground/70">
+            <a href="#workbench" class="footer-link">下载工作台</a>
+            <a href="#architecture" class="footer-link">缓存架构</a>
+            <a href="#security" class="footer-link">安全边界</a>
+          </nav>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold tracking-[0.16em] text-muted-foreground">PROJECT</p>
+          <nav class="mt-4 flex flex-col items-start gap-3 text-xs text-foreground/70">
+            <a :href="repoUrl" target="_blank" rel="noopener noreferrer" class="footer-link">
+              <GithubMark class="size-3.5" />GitHub 仓库<ArrowUpRight class="size-3" />
+            </a>
+            <a :href="`${repoUrl}#readme`" target="_blank" rel="noopener noreferrer" class="footer-link">
+              部署文档<ArrowUpRight class="size-3" />
+            </a>
+            <a :href="`${repoUrl}/blob/main/LICENSE`" target="_blank" rel="noopener noreferrer" class="footer-link">
+              MPL-2.0 License<ArrowUpRight class="size-3" />
+            </a>
+          </nav>
+        </div>
+      </div>
+
+      <div class="mt-10 flex flex-col gap-3 border-t border-white/[0.06] pt-6 text-[10px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <p>© {{ year }} void_gh_speed_up · Security over speed.</p>
+        <p class="inline-flex items-center gap-1.5">
+          Built with Vue + shadcn-vue
+          <Heart class="size-3 text-secondary-foreground" />
+          Cloudflare Workers
+        </p>
+      </div>
+    </div>
+  </footer>
+</template>

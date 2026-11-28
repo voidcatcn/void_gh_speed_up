@@ -1,2 +1,279 @@
 # void_gh_speed_up
-A Cloudflare worker speed up Github download in Mainland China
+
+面向公开 GitHub 下载场景的 Cloudflare Workers 边缘加速器。静态首页优先、严格输入白名单、浏览器与 Edge 双层缓存、Range 断点续传，以及单次请求最多 6 路并发出站下载。
+
+> 安全第一，稳定第二，性能第三。它不是开放反向代理，也不支持私有仓库下载。
+
+## 功能
+
+- 静态 Vue 首页由 Workers Static Assets 直接服务，不进入动态 Worker。
+- 链接转换在浏览器本地完成，不产生 Worker 请求。
+- Release 解析才调用只读 Worker API，并对结果做字段筛选和短暂缓存。
+- 仅放行 GitHub 源码归档、Release 资产、Commit/Blob 文件、Gist Raw 与受限公开 API。
+- 下载支持 `ETag`、`Last-Modified`、单段 `Range` 断点续传和条件请求 `304`。
+- Worker 上游下载支持最多 6 路并发 Range 任务、2 MiB 分片和一次失败重试。
+- 浏览器缓存、Cloudflare Cache API、GitHub 条件请求三层收敛。
+- 精确主机与路径白名单、重定向复验、大小上限、按 IP 限流、CORS 白名单。
+- 不转发 Cookie、客户端 `Authorization`、请求正文或敏感请求头。
+- 使用 Vue 3、shadcn-vue、Tailwind CSS 4、Reka UI 与 Lucide 构建的响应式首页。
+
+## 支持的输入
+
+只接受 HTTPS，不接受账号密码、自定义端口、查询参数或任意路径。
+
+| 类型 | 示例 |
+| --- | --- |
+| 分支源码 | `https://github.com/hunshcn/project/archive/master.zip` |
+| Release 源码 | `https://github.com/hunshcn/project/archive/v0.1.0.tar.gz` |
+| Release 文件 | `https://github.com/hunshcn/project/releases/download/v0.1.0/example.zip` |
+| Commit 文件 | `https://github.com/hunshcn/project/blob/123/filename` |
+| Gist Raw | `https://gist.githubusercontent.com/cielpy/123/raw/cmd.py` |
+| 公开 API | `https://api.github.com/repos/voidcatcn/void_gh_speed_up` |
+
+`blob` 链接会转换为对应的 `raw.githubusercontent.com` 上游地址，但公开代理路径仍保留原始 GitHub 链接，便于审计。
+
+GitHub API 输入只允许以下只读表面：
+
+- `/repos/{owner}/{repo}`
+- `/repos/{owner}/{repo}/releases`
+- `/repos/{owner}/{repo}/releases/latest`
+- `/repos/{owner}/{repo}/releases/tags/{tag}`
+- `/repos/{owner}/{repo}/tags`
+
+## 架构
+
+```text
+Browser HTTP cache
+  | hit -> 不发送请求，不经过 Worker
+  v
+Workers Static Assets
+  | /assets/* 与首页 -> 不进入 Worker
+  v
+Worker route: /gh/* 或 /api/*
+  | Cache API hit -> 跳过 GitHub 子请求
+  v
+Strict allowlist + redirect validation + rate limit
+  v
+GitHub / codeload / release-assets
+```
+
+### 计费边界
+
+必须区分四种容易混淆的机制：
+
+- **浏览器缓存命中**：浏览器直接复用本地响应，不发送网络请求，因此不会产生 Worker 请求。
+- **Edge Cache API 命中**：请求已经进入 Worker 路由，会跳过 GitHub 上游，但 Worker 仍会执行并计入一次 Worker 请求。
+- **静态资源**：`/`、`/assets/*`、字体与图标由 Workers Assets 服务，不调用动态 Worker。
+- **Workers Cache（Wrangler `cache.enabled`）**：命中时 Cloudflare 会在 Worker 执行前直接返回缓存，因此不执行 Worker、不计 CPU 时间；但官方计费仍按标准 Worker 请求收费。并且启用后，通常免费的 Static Assets 请求也会变为计费请求。
+
+因此，本项目默认不启用 `cache.enabled`：它能让缓存命中跳过 Worker 执行，却不能免除 Worker 请求额度，还会破坏静态资源免费优先的优势。若要求动态下载命中既不执行 Worker、也不占用 Worker 请求额度，需要把缓存放到公开 R2 自定义域或独立静态源。
+
+只有同时接受以下两点时，才建议开启 Workers Cache：
+
+1. 愿意让所有动态缓存命中仍按标准 Worker 请求计费。
+2. 愿意让启用缓存后的 Static Assets 请求也按标准 Worker 请求计费；或把静态首页拆到独立 Page/Worker。
+
+可选配置如下，默认不写入 `wrangler.jsonc`：
+
+```jsonc
+"cache": {
+  "enabled": true,
+  "cross_version_cache": false
+}
+```
+
+- `enabled: true` 让 Cloudflare 在 Worker 执行前检查缓存；命中时不执行 Worker、不计 CPU，但仍按标准请求计费。
+- `cross_version_cache: false` 让每次部署使用独立缓存，避免旧代码响应跨版本污染；设为 `true` 可跨版本复用但需要自行处理失效。
+- 启用前应重新验证 Range、大文件、`HEAD` 与 `304` 行为。参考 [Cloudflare Workers Cache 官方文档](https://developers.cloudflare.com/workers/cache/)。
+
+## 关于 6 路并发
+
+代码默认同时创建最多 6 个 Range 任务，每片默认 2 MiB：
+
+- `RANGE_CONCURRENCY=6`
+- Cloudflare Workers **每次调用**最多允许 **6 条并发出站连接**。
+- 这里的“每次调用”通常对应一个入站 HTTP 请求；不是每个 Range 任务各自 6 条，也不是整个 Worker、整个账号共享 6 条。
+- HEAD 探测、重定向和所有上游 `fetch` 子请求共享这 6 个连接额度。进入 Range 阶段后没有其他并发上游请求，因此可把 6 路全部用于下载。
+- 若客户端同时发起多个代理下载请求，每次 Worker 调用分别拥有自己的 6 路额度；平台级子请求总量限制仍然独立生效。
+- 代码会把 `RANGE_CONCURRENCY` 硬性夹到 `2..6`，即使配置成更大的值也不会超额声称并发。
+- 首片会先验证 `206 Partial Content` 与 `Content-Range`，失败时回退为单流下载。
+- 默认只对 `4 MiB` 到 `32 MiB` 的文件启用分片；更大文件走安全单流，减少 Range 重组开销、Workers 内存和子请求数量。
+- 单片从 1 MiB 提升到 2 MiB，在保持 6 路并发的同时减少请求次数、分片校验和流调度开销，更适合 CPU 优先场景。
+- 上游 Range 响应带精确 `Content-Length` 时使用运行时原生 `arrayBuffer()` 收集，避免在 JavaScript 中再次逐块复制整片数据；缺少长度时才走安全的手动限流路径。
+- Workers Paid 计划可提高 `MULTI_THREAD_MAX_BYTES`，但仍需同时考虑单次调用 1,000 子请求上限、Cache API 对象上限和 Region 带宽。
+
+## 缓存策略
+
+| Profile | 浏览器 | Edge | 适用场景 |
+| --- | --- | --- | --- |
+| `immutable` | 1 年 + immutable | 1 年 | 完整 commit SHA、固定 Gist revision |
+| `release` | 1 天 | 7 天 | Release 资产 |
+| `mutable` | 5 分钟 | 15 分钟 | 分支归档、可变 ref 的 Blob/Gist |
+| `api` | 30 秒 | 5 分钟 | Release 元数据 |
+
+响应同时发送 `Cache-Control`、`CDN-Cache-Control` 与 `Cloudflare-CDN-Cache-Control`。浏览器命中不会到达 Worker；Worker 内部 Cache API 以规范化上游 URL 的 SHA-256 作为键，避免把客户端 Range、CORS 或请求 ID 混入缓存。`Range` / `206` 响应强制 `no-store`，避免部分内容污染整文件缓存。
+
+## 快速开始
+
+要求 Node.js `>=22.12.0`。
+
+```bash
+npm install
+npm run check
+npm run dev
+```
+
+- Vite：`http://127.0.0.1:5173`
+- Wrangler Worker：`http://127.0.0.1:8787`
+- `npm run dev` 会先构建静态资源，再并行启动 Vite 与 Wrangler。
+- 如果只检查完整生产形态，使用 `npm run preview`。
+
+本地可复制 `.dev.vars.example` 为 `.dev.vars` 并填写公开仓库只读 Token。
+
+## 部署
+
+```bash
+npx wrangler login
+npx wrangler secret put GITHUB_TOKEN
+npm run deploy
+```
+
+`GITHUB_TOKEN` 是可选项，但强烈建议配置。Cloudflare Worker 共享出口 IP 访问未认证 GitHub API 时，很容易触发每小时 60 次的匿名限额。
+
+建议使用 **fine-grained PAT + Public Repositories (read-only)**。Worker 还会主动拒绝私有仓库，即使 Token 意外拥有私有仓库权限。
+
+部署前可以只做校验和打包，不发布：
+
+```bash
+npm run deploy:dry
+```
+
+自定义域名或 Route 在 Cloudflare Dashboard 的 Worker 设置中绑定，不需要修改代码。`workers_dev` 默认开启；生产环境可以关闭。
+
+## 环境变量
+
+| 名称 | 默认值 | 说明 |
+| --- | --- | --- |
+| `GITHUB_TOKEN` | 未设置 | Secret；仅内部 Release API 使用，绝不下发浏览器 |
+| `ALLOWED_ORIGINS` | 空 | 逗号分隔的跨域 Origin；同源始终允许 |
+| `MAX_DOWNLOAD_BYTES` | `536870912` | 单文件上限，默认 512 MiB |
+| `MULTI_THREAD_MIN_BYTES` | `4194304` | 启用分片的最小文件大小，默认 4 MiB |
+| `MULTI_THREAD_MAX_BYTES` | `33554432` | 启用分片的最大文件大小，默认 32 MiB |
+| `RANGE_PART_BYTES` | `2097152` | 每个 Range 分片大小，默认 2 MiB |
+| `RANGE_CONCURRENCY` | `6` | 每次 Worker 调用的并发出站连接；代码上限 6 |
+| `API_TIMEOUT_MS` | `15000` | GitHub API 连接超时 |
+
+默认限流规则在 `wrangler.jsonc`：
+
+- 下载：60 请求 / IP / 60 秒
+- Release API：30 请求 / IP / 60 秒
+
+生产环境仍建议在 Cloudflare WAF 针对 `/gh/*` 增加区域级限流、Bot Fight Mode 和异常 URL 长度规则。
+
+## 接口
+
+### 下载代理
+
+```text
+GET  /gh/https://github.com/owner/repo/releases/download/v1.0.0/file.zip
+HEAD /gh/https://github.com/owner/repo/releases/download/v1.0.0/file.zip
+GET  /gh?url=https%3A%2F%2Fgithub.com%2Fowner%2Frepo%2Farchive%2Fmain.zip
+```
+
+支持单段 Range：
+
+```http
+Range: bytes=0-1048575
+If-Range: "upstream-etag"
+```
+
+不支持多段 Range，避免响应重组和资源放大。
+
+### Release 解析
+
+```text
+GET /api/release?url=cli%2Fcli
+GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.106.0
+```
+
+返回字段经过显式筛选，仅包括 Release 名称、tag、发布时间、源码归档路径与最多 100 个资产。GitHub 原始 JSON 和 Token 不会返回。
+
+### 链接解析
+
+```text
+GET /api/resolve?url=https%3A%2F%2Fgithub.com%2Foctocat%2FHello-World%2Fblob%2Fmaster%2FREADME
+```
+
+这是无上游请求的严格校验接口，适合外部客户端确认输入是否合法。
+
+### 健康检查
+
+```text
+GET /api/health
+```
+
+返回当前大小上限、分片配置与限流绑定状态，不包含任何 Secret。
+
+## 安全设计
+
+- 初始主机只允许：`github.com`、`gist.githubusercontent.com`、`api.github.com`。
+- 上游重定向只允许已知 GitHub 主机：`codeload.github.com`、`release-assets.githubusercontent.com`、`objects.githubusercontent.com`、`raw.githubusercontent.com`、`media.githubusercontent.com` 等。
+- 每次重定向重新校验 HTTPS、端口、账号信息和主机名，最多 5 跳。
+- 拒绝路径穿越、编码斜杠、控制字符、超长 URL、查询参数和未知路径语法。
+- 只允许 `GET`、`HEAD`、`OPTIONS`；不读取请求正文。
+- 不向 GitHub 转发 Cookie 或客户端 `Authorization`。
+- 内部 Token 在跳转到非 `api.github.com` 主机前会被移除。
+- API 使用 Token 前会检查仓库是否为公开仓库。
+- 所有代理下载强制 `Content-Disposition: attachment`、`X-Content-Type-Options: nosniff` 与沙箱 CSP。
+- 错误响应不回显输入，不包含上游签名 URL、堆栈或 Token。
+- 默认 CORS 仅同源；其他 Web Origin 必须通过 `ALLOWED_ORIGINS` 显式放行。
+- 文件大小有硬上限；未知长度的单流会在传输过程中执行字节计数。
+
+## 测试与验证
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+```
+
+测试覆盖严格 URL 白名单、Blob→Raw 转换、Cache Profile、恶意主机、凭据 URL、自定义端口、路径穿越、查询参数、API 越权和跨域重定向 Token 泄露。
+
+本地已验证：
+
+- 静态首页与字体正常加载，CSP 无报错。
+- 390px 与 1440px 视口无横向溢出。
+- 链接转换与 Release 解析可交互。
+- 浏览器缓存头、304 条件请求、单段 206 与 Cache API HIT 正常。
+- 14 MiB Release 文件使用 Range 队列完整下载，随后缓存命中返回相同字节数。
+
+## 项目结构
+
+```text
+shared/github-source.ts  白名单与 URL 语法（前后端共用）
+worker/index.ts          路由、CORS、限流与健康检查
+worker/download.ts       Range、缓存与下载响应
+worker/release.ts        Release API 聚合
+worker/upstream.ts       上游主机与重定向白名单
+worker/cache.ts          Cache API 键与持久化
+src/                     Vue + shadcn-vue 首页
+tests/                   安全与解析测试
+wrangler.jsonc           Workers / Assets / Rate Limit 配置
+```
+
+## 已知边界
+
+- 只代理公开内容；私有仓库和需要用户凭据的资产不会放行。
+- GitHub API 匿名配额很低，生产部署应配置公开仓库只读 Token。
+- Cloudflare Cache API 的可用容量、对象大小和子请求上限取决于账户计划与区域。
+- 分片下载依赖上游正确支持 Range；不支持时会自动回退为单流。
+- 浏览器是否复用大文件缓存由浏览器策略决定；响应头已提供强缓存语义，但客户端仍可主动清理或禁用缓存。
+
+## 合规
+
+仅用于加速你本来就有权访问的公开 GitHub 内容。请遵守 GitHub Terms of Service、目标仓库许可证和所在地区法律。不要将本项目改造成开放代理、爬虫基础设施或绕过访问控制的服务。
+
+## License
+
+MPL-2.0，见 [LICENSE](./LICENSE)。

@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "void-gh-speed-up",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": true,
+  // Workers Cache is intentionally not enabled. A cache HIT skips Worker CPU,
+  // but is still billed as a standard Worker request and makes Static Assets billable.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/gh", "/gh/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  },
+  "ratelimits": [
+    {
+      "name": "DOWNLOAD_RATE_LIMITER",
+      "namespace_id": "90101",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "API_RATE_LIMITER",
+      "namespace_id": "90102",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "",
+    "MAX_DOWNLOAD_BYTES": "536870912",
+    "MULTI_THREAD_MIN_BYTES": "4194304",
+    "MULTI_THREAD_MAX_BYTES": "33554432",
+    "RANGE_PART_BYTES": "2097152",
+    "RANGE_CONCURRENCY": "6",
+    "API_TIMEOUT_MS": "15000"
+  }
+}
