@@ -12,6 +12,7 @@ export default {
     copied: 'Copied',
     download: 'Download',
     loading: 'Loading',
+    apiDocs: 'API docs',
   },
   header: {
     home: 'Void GH Speed Up home',
@@ -287,6 +288,7 @@ export default {
     project: 'PROJECT',
     githubRepo: 'GitHub repository',
     deployDocs: 'Deployment docs',
+    openapi: 'OpenAPI spec',
     license: 'MPL-2.0 license',
     copyright: 'Security over speed.',
     builtWith: 'Built with Vue + shadcn-vue and Cloudflare Workers',

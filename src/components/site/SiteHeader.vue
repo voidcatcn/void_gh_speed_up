@@ -5,9 +5,9 @@ import GithubMark from '@/components/icons/GithubMark.vue'
 import BrandMark from '@/components/icons/BrandMark.vue'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { API_DOCS_URL, REPO_URL } from '@/lib/site-links'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 
-const repoUrl = 'https://github.com/voidcatcn/void_gh_speed_up'
 const { t } = useI18n()
 </script>
 
@@ -22,16 +22,17 @@ const { t } = useI18n()
         </span>
       </a>
 
-      <nav class="hidden items-center gap-1 rounded-full border border-border bg-card/40 p-1 md:flex" :aria-label="t('header.mainNav')">
+      <nav class="hidden items-center gap-1 rounded-full border border-border bg-card/40 p-1 lg:flex" :aria-label="t('header.mainNav')">
         <a class="nav-link" href="#workbench">{{ t('header.workbench') }}</a>
         <a class="nav-link" href="#architecture">{{ t('header.architecture') }}</a>
         <a class="nav-link" href="#security">{{ t('header.security') }}</a>
+        <a class="nav-link" :href="API_DOCS_URL" target="_blank" rel="noopener noreferrer">{{ t('common.apiDocs') }}</a>
       </nav>
 
       <div class="flex items-center gap-2">
         <LanguageSwitcher />
         <a
-          :href="repoUrl"
+          :href="REPO_URL"
           target="_blank"
           rel="noopener noreferrer"
           :class="cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'hidden sm:inline-flex')"
@@ -41,7 +42,7 @@ const { t } = useI18n()
           <ArrowUpRight class="opacity-60" />
         </a>
         <a
-          :href="repoUrl"
+          :href="REPO_URL"
           target="_blank"
           rel="noopener noreferrer"
           :class="cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'size-9 sm:hidden')"

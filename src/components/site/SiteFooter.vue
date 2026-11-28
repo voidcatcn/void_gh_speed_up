@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ArrowUpRight, Heart, ShieldCheck, Zap } from '@lucide/vue'
+import { ArrowUpRight, BookOpen, Heart, ShieldCheck, Zap } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import GithubMark from '@/components/icons/GithubMark.vue'
 import BrandMark from '@/components/icons/BrandMark.vue'
+import { API_DOCS_URL, OPENAPI_URL, REPO_URL } from '@/lib/site-links'
 
-const repoUrl = 'https://github.com/voidcatcn/void_gh_speed_up'
 const year = new Date().getFullYear()
 const { t } = useI18n()
 </script>
@@ -42,13 +42,19 @@ const { t } = useI18n()
         <div>
           <p class="text-[10px] font-bold tracking-[0.16em] text-muted-foreground">{{ t('footer.project') }}</p>
           <nav class="mt-4 flex flex-col items-start gap-3 text-xs text-foreground/70">
-            <a :href="repoUrl" target="_blank" rel="noopener noreferrer" class="footer-link">
+            <a :href="REPO_URL" target="_blank" rel="noopener noreferrer" class="footer-link">
               <GithubMark class="size-3.5" />{{ t('footer.githubRepo') }}<ArrowUpRight class="size-3" />
             </a>
-            <a :href="`${repoUrl}#readme`" target="_blank" rel="noopener noreferrer" class="footer-link">
+            <a :href="API_DOCS_URL" target="_blank" rel="noopener noreferrer" class="footer-link">
+              <BookOpen class="size-3.5" />{{ t('common.apiDocs') }}<ArrowUpRight class="size-3" />
+            </a>
+            <a :href="OPENAPI_URL" target="_blank" rel="noopener noreferrer" class="footer-link">
+              {{ t('footer.openapi') }}<ArrowUpRight class="size-3" />
+            </a>
+            <a :href="`${REPO_URL}#readme`" target="_blank" rel="noopener noreferrer" class="footer-link">
               {{ t('footer.deployDocs') }}<ArrowUpRight class="size-3" />
             </a>
-            <a :href="`${repoUrl}/blob/main/LICENSE`" target="_blank" rel="noopener noreferrer" class="footer-link">
+            <a :href="`${REPO_URL}/blob/main/LICENSE`" target="_blank" rel="noopener noreferrer" class="footer-link">
               {{ t('footer.license') }}<ArrowUpRight class="size-3" />
             </a>
           </nav>

@@ -12,6 +12,7 @@ export default {
     copied: '已复制',
     download: '下载',
     loading: '加载中',
+    apiDocs: 'API 文档',
   },
   header: {
     home: 'Void GH Speed Up 首页',
@@ -287,6 +288,7 @@ export default {
     project: '项目',
     githubRepo: 'GitHub 仓库',
     deployDocs: '部署文档',
+    openapi: 'OpenAPI 规范',
     license: 'MPL-2.0 许可证',
     copyright: '安全优先于速度。',
     builtWith: '使用 Vue + shadcn-vue 与 Cloudflare Workers 构建',

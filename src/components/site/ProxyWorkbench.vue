@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Layers3, Link2, PackageOpen, ShieldCheck, Sparkles } from '@lucide/vue'
+import { ArrowRight, BookOpen, Layers3, Link2, PackageOpen, ShieldCheck, Sparkles } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { API_DOCS_URL } from '@/lib/site-links'
 import LinkConverter from './LinkConverter.vue'
 import ReleaseExplorer from './ReleaseExplorer.vue'
 
@@ -69,12 +70,18 @@ onBeforeUnmount(() => {
             </Tabs>
           </div>
 
-          <div class="mt-2 flex items-center justify-between border-t border-white/[0.06] pt-5">
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-5">
             <p class="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground">{{ t('workbench.footer') }}</p>
-            <a href="#security" class="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline">
-              {{ t('workbench.security') }}
-              <ArrowRight class="size-3" />
-            </a>
+            <div class="flex flex-wrap items-center gap-4">
+              <a :href="API_DOCS_URL" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline">
+                <BookOpen class="size-3" />
+                {{ t('common.apiDocs') }}
+              </a>
+              <a href="#security" class="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground hover:text-primary hover:underline">
+                {{ t('workbench.security') }}
+                <ArrowRight class="size-3" />
+              </a>
+            </div>
           </div>
         </div>
 
