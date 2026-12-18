@@ -229,8 +229,12 @@ function parseGithubUrl(url: URL): ResolvedSource | null {
     }
   }
 
-  if (action === 'releases' && segments[3] === 'download' && segments.length >= 6) {
-    const tag = validateTag(segments[4]!)
+  if (
+    action === 'releases' &&
+    ((segments[3] === 'download' && segments.length >= 6) ||
+      (segments[3] === 'latest' && segments[4] === 'download' && segments.length >= 6))
+  ) {
+    const tag = segments[3] === 'latest' ? 'latest' : validateTag(segments[4]!)
     const assetSegments = segments.slice(5)
     const fileName = fileNameFromPath(assetSegments, `${repo}-release-asset`)
 
@@ -238,7 +242,7 @@ function parseGithubUrl(url: URL): ResolvedSource | null {
       inputUrl,
       fetchUrl: inputUrl,
       kind: 'release-asset',
-      cacheProfile: 'release',
+      cacheProfile: tag === 'latest' ? 'mutable' : 'release',
       proxyable: true,
       owner,
       repo,
@@ -481,9 +485,12 @@ export function parseReleaseTarget(input: string): ReleaseTarget {
 
   const owner = validateOwner(segments[0]!)
   const repo = validateRepo(segments[1]!)
-  const tag = segments[2] === 'releases' && segments[3] === 'tag' && segments.length >= 5
-    ? validateTag(segments.slice(4).join('/'))
-    : undefined
+  const tag =
+    segments[2] === 'releases' && segments[3] === 'tag' && segments.length >= 5
+      ? validateTag(segments.slice(4).join('/'))
+      : segments[2] === 'releases' && segments[3] === 'download' && segments.length >= 5
+        ? validateTag(segments[4]!)
+        : undefined
 
   return { owner, repo, tag }
 }

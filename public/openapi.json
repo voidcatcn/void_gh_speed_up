@@ -697,6 +697,11 @@
     },
     {
       "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/github.com/{owner}/{repo}/releases/latest/download/{asset}",
+      "description": "Latest GitHub Release asset with mutable cache policy"
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
       "pattern": "/github.com/{owner}/{repo}/blob/{ref}/{filePath}",
       "description": "GitHub Blob URL converted to raw.githubusercontent.com upstream"
     },

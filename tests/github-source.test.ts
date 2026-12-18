@@ -40,6 +40,20 @@ describe('normalizeGitHubInput', () => {
     expect(source.cacheProfile).toBe('release')
   })
 
+  it('accepts latest/download release assets with a mutable cache profile', () => {
+    const source = normalizeGitHubInput(
+      'https://github.com/Atlas-OS/Atlas/releases/latest/download/AtlasManager.exe',
+    )
+
+    expect(source.kind).toBe('release-asset')
+    expect(source.owner).toBe('Atlas-OS')
+    expect(source.repo).toBe('Atlas')
+    expect(source.ref).toBe('latest')
+    expect(source.fileName).toBe('AtlasManager.exe')
+    expect(source.cacheProfile).toBe('mutable')
+    expect(source.proxyable).toBe(true)
+  })
+
   it('rewrites a GitHub blob link to raw.githubusercontent.com', () => {
     const source = normalizeGitHubInput('https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md')
 
@@ -150,6 +164,22 @@ describe('parseReleaseTarget', () => {
     expect(parseReleaseTarget('https://api.github.com/repos/owner/repo?per_page=10')).toEqual({
       owner: 'owner',
       repo: 'repo',
+    })
+  })
+
+  it('extracts tags from release download links and treats latest/download as latest', () => {
+    expect(
+      parseReleaseTarget('https://github.com/owner/repo/releases/download/v1.2.3/file.zip'),
+    ).toEqual({
+      owner: 'owner',
+      repo: 'repo',
+      tag: 'v1.2.3',
+    })
+    expect(
+      parseReleaseTarget('https://github.com/Atlas-OS/Atlas/releases/latest/download/AtlasManager.exe'),
+    ).toEqual({
+      owner: 'Atlas-OS',
+      repo: 'Atlas',
     })
   })
 

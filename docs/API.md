@@ -70,8 +70,11 @@ HEAD /github.com/{owner}/{repo}/archive/{ref}.zip
 
 ```text
 GET  /github.com/{owner}/{repo}/releases/download/{tag}/{asset}
+GET  /github.com/{owner}/{repo}/releases/latest/download/{asset}
 HEAD /github.com/{owner}/{repo}/releases/download/{tag}/{asset}
 ```
+
+`latest/download` 会直接跟随 GitHub 的“最新 Release 资产”地址，因目标会随新版本变化而使用 `mutable` 短缓存策略；固定 Tag 的资产使用 `release` 缓存策略。
 
 #### Blob 文件
 
@@ -177,7 +180,7 @@ If-Modified-Since: Wed, 01 Jan 2025 00:00:00 GMT
 | --- | --- | --- | --- |
 | `immutable` | 1 年 | 1 年 | 完整 commit SHA、固定 Gist revision |
 | `release` | 1 天 | 7 天 | Release 资产 |
-| `mutable` | 5 分钟 | 15 分钟 | 分支、可变 ref、可变 Gist |
+| `mutable` | 5 分钟 | 15 分钟 | `latest/download`、分支、可变 ref、可变 Gist |
 | `api` | 30 秒 | 5 分钟 | Release 元数据 |
 
 `Range` / `206` 响应强制 `Cache-Control: no-store`，避免部分内容污染完整文件缓存。
@@ -326,7 +329,7 @@ GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.
 
 | Query | 必填 | 说明 |
 | --- | --- | --- |
-| `url` | 是 | `owner/repo`、仓库 URL、Release 页面或公开 API 仓库 URL |
+| `url` | 是 | `owner/repo`、仓库 URL、Release 页面、Release 下载链接或公开 API 仓库 URL |
 
 ### 成功响应
 

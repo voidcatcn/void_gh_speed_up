@@ -11,6 +11,7 @@
 - 静态 Vue 首页由 Workers Static Assets 直接服务，不进入动态 Worker。
 - 链接转换在浏览器本地完成，不产生 Worker 请求。
 - Release 解析才调用只读 Worker API，并对结果做字段筛选和短暂缓存。
+- 链接转换与 Release 解析会按输入类型自动切换，Release 页面和下载链接无需手动换页。
 - 仅放行 GitHub 源码归档、Release 资产、Commit/Blob 文件、Gist Raw 与受限公开 API。
 - 下载支持 `ETag`、`Last-Modified`、单段 `Range` 断点续传和条件请求 `304`。
 - 默认使用低延迟单流下载；设置 `RANGE_MODE=range` 后可启用最多 6 路并发 Range 任务。
@@ -29,6 +30,7 @@
 | 分支源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip` |
 | Release 源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/v1.0.0.tar.gz` |
 | Release 文件 | `https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip` |
+| Latest Release 文件 | `https://github.com/Atlas-OS/Atlas/releases/latest/download/AtlasManager.exe` |
 | Commit 文件 | `https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md` |
 | Gist Raw | `https://gist.githubusercontent.com/voidcatcn/73e87450d8d5fbe3a2e638851e83662f/raw/a88efc1ed6010381a3b645db733bce91ebe0703b/index.md` |
 | 公开 API | `https://api.github.com/repos/voidcatcn/void_gh_speed_up` |
@@ -126,7 +128,7 @@ RANGE_MODE=range
 | --- | --- | --- | --- |
 | `immutable` | 1 年 + immutable | 1 年 | 完整 commit SHA、固定 Gist revision |
 | `release` | 1 天 | 7 天 | Release 资产 |
-| `mutable` | 5 分钟 | 15 分钟 | 分支归档、可变 ref 的 Blob/Gist |
+| `mutable` | 5 分钟 | 15 分钟 | `/releases/latest/download/`、分支归档、可变 ref 的 Blob/Gist |
 | `api` | 30 秒 | 5 分钟 | Release 元数据 |
 
 响应同时发送 `Cache-Control`、`CDN-Cache-Control` 与 `Cloudflare-CDN-Cache-Control`。浏览器命中不会到达 Worker；Worker 内部 Cache API 以规范化上游 URL 的 SHA-256 作为键，避免把客户端 Range、CORS 或请求 ID 混入缓存。`Range` / `206` 响应强制 `no-store`，避免部分内容污染整文件缓存。
@@ -206,6 +208,7 @@ npm run deploy:dry
 
 ```text
 GET  /github.com/owner/repo/releases/download/v1.0.0/file.zip
+GET  /github.com/owner/repo/releases/latest/download/file.zip
 HEAD /github.com/owner/repo/releases/download/v1.0.0/file.zip
 GET  /github.com/owner/repo/archive/main.zip
 ```

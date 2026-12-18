@@ -63,11 +63,20 @@ describe('API documentation', () => {
     const markdown = readFileSync(markdownPath, 'utf8')
 
     expect(markdown).toContain('/github.com/{owner}/{repo}/releases/download/{tag}/{asset}')
+    expect(markdown).toContain('/github.com/{owner}/{repo}/releases/latest/download/{asset}')
     expect(markdown).toContain('https://<domain>/https://github.com')
     expect(markdown).toContain('GET /api/health')
     expect(markdown).toContain('GET /api/resolve')
     expect(markdown).toContain('GET /api/release')
     expect(markdown).not.toContain('GET  /gh/https://github.com')
+  })
+
+  it('documents query-string stripping and the latest/download route', () => {
+    const spec = readJson<Record<string, unknown>>(openApiPath)
+    const serialized = JSON.stringify(spec)
+
+    expect(serialized).toContain('/releases/latest/download/{asset}')
+    expect(serialized).toContain('query string inside the GitHub URL is stripped')
   })
 
   it('ships a standalone documentation page entry', () => {

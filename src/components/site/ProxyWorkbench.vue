@@ -10,7 +10,20 @@ import LinkConverter from './LinkConverter.vue'
 import ReleaseExplorer from './ReleaseExplorer.vue'
 
 const activeTab = ref('link')
+const linkRequest = ref<{ id: number; url: string } | null>(null)
+const releaseRequest = ref<{ id: number; url: string } | null>(null)
+let requestSequence = 0
 const { t } = useI18n()
+
+function openRelease(url: string): void {
+  releaseRequest.value = { id: ++requestSequence, url }
+  activeTab.value = 'release'
+}
+
+function openLink(url: string): void {
+  linkRequest.value = { id: ++requestSequence, url }
+  activeTab.value = 'link'
+}
 
 function syncFromHash(): void {
   if (window.location.hash === '#release-parser' || window.location.hash === '#release') {
@@ -60,11 +73,19 @@ onBeforeUnmount(() => {
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="link">
-                <LinkConverter />
+                <LinkConverter
+                  :request-id="linkRequest?.id"
+                  :request-url="linkRequest?.url"
+                  @open-release="openRelease"
+                />
               </TabsContent>
               <TabsContent value="release">
                 <div id="release-parser">
-                  <ReleaseExplorer />
+                  <ReleaseExplorer
+                    :request-id="releaseRequest?.id"
+                    :request-url="releaseRequest?.url"
+                    @open-link="openLink"
+                  />
                 </div>
               </TabsContent>
             </Tabs>

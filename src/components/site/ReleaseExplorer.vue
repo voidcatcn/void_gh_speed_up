@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertCircle,
@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { parseMirrorPath } from '../../../shared/github-source'
+import { normalizeGitHubInput, parseMirrorPath } from '../../../shared/github-source'
 import type { ApiErrorBody, ReleaseResponse } from '../../../shared/types'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -27,6 +27,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { copyText } from '@/lib/clipboard'
 import { absoluteProxyUrl, formatBytes, formatDate, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+
+const props = defineProps<{
+  requestId?: number
+  requestUrl?: string
+}>()
+
+const emit = defineEmits<{
+  'open-link': [url: string]
+}>()
 
 const input = ref('')
 const loading = ref(false)
@@ -83,6 +92,20 @@ async function parseRelease(): Promise<void> {
   if (!value) {
     error.value = t('release.emptyInput')
     return
+  }
+
+  try {
+    const directSource = normalizeGitHubInput(value)
+
+    if (directSource.proxyable) {
+      input.value = directSource.inputUrl
+      error.value = ''
+      release.value = null
+      emit('open-link', directSource.inputUrl)
+      return
+    }
+  } catch {
+    // Continue through the Release parser so the API can return a stable error code.
   }
 
   activeController?.abort()
@@ -153,6 +176,17 @@ async function copyAsset(path: string): Promise<void> {
     toast.error(t('errors.clipboard'))
   }
 }
+
+watch(
+  () => props.requestId,
+  () => {
+    if (props.requestId && props.requestUrl) {
+      input.value = props.requestUrl
+      void parseRelease()
+    }
+  },
+  { immediate: true, flush: 'post' },
+)
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertCircle,
@@ -35,6 +35,15 @@ interface ConversionResult {
   source: ResolvedSource
 }
 
+const props = defineProps<{
+  requestId?: number
+  requestUrl?: string
+}>()
+
+const emit = defineEmits<{
+  'open-release': [url: string]
+}>()
+
 const input = ref('')
 const result = ref<ConversionResult | null>(null)
 const error = ref('')
@@ -56,6 +65,11 @@ const examples = [
     labelKey: 'converter.examples.releaseAsset',
     value: 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip',
     icon: PackageOpen,
+  },
+  {
+    labelKey: 'converter.examples.latestRelease',
+    value: 'https://github.com/Atlas-OS/Atlas/releases/latest/download/AtlasManager.exe',
+    icon: Download,
   },
   {
     labelKey: 'converter.examples.commit',
@@ -110,10 +124,11 @@ function convert(value = input.value): void {
     const source = normalizeGitHubInput(value)
 
     if (!source.proxyable) {
-      throw new GitHubSourceError(
-        source.kind === 'repository' ? 'repository_page' : 'release_page',
-        '',
-      )
+      input.value = source.inputUrl
+      result.value = null
+      error.value = ''
+      emit('open-release', source.inputUrl)
+      return
     }
 
     input.value = value
@@ -137,6 +152,17 @@ function useExample(value: string): void {
   input.value = value
   convert(value)
 }
+
+watch(
+  () => props.requestId,
+  () => {
+    if (props.requestId && props.requestUrl) {
+      input.value = props.requestUrl
+      convert(props.requestUrl)
+    }
+  },
+  { immediate: true, flush: 'post' },
+)
 
 async function copyProxyUrl(): Promise<void> {
   if (!result.value) {
