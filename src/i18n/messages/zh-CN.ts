@@ -306,7 +306,6 @@ export default {
   errors: {
     https_required: '只接受 HTTPS 链接。',
     invalid_url_authority: '链接不能包含账号、密码或自定义端口。',
-    query_not_allowed: '该链接不允许携带查询参数。',
     invalid_path: '链接包含不安全的路径片段。',
     invalid_encoding: '链接编码不合法。',
     invalid_owner: 'GitHub 用户名不合法。',

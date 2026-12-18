@@ -60,9 +60,8 @@ interface GithubRepository {
 function releaseInput(request: Request): string {
   const url = new URL(request.url)
   const input = url.searchParams.get('url')
-  const extraKeys = [...url.searchParams.keys()].filter((key) => key !== 'url')
 
-  if (!input || extraKeys.length > 0) {
+  if (!input) {
     throw new ReleaseError(400, 'release_target_required', '请在 url 参数中提供 GitHub 仓库或 Release 链接。')
   }
 

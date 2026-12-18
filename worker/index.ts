@@ -59,9 +59,8 @@ async function enforceRateLimit(
 function resolveInput(request: Request): string {
   const url = new URL(request.url)
   const input = url.searchParams.get('url')
-  const extraKeys = [...url.searchParams.keys()].filter((key) => key !== 'url')
 
-  if (!input || extraKeys.length > 0) {
+  if (!input) {
     throw new GitHubSourceError('url_required', '请在 url 参数中提供 GitHub 链接。')
   }
 

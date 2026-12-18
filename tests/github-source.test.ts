@@ -80,6 +80,25 @@ describe('normalizeGitHubInput', () => {
     expect(source.proxyable).toBe(false)
   })
 
+  it('strips embedded query strings and fragments before caching or validation', () => {
+    const source = normalizeGitHubInput(
+      'https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md?plain=1&tab=readme#L2',
+    )
+
+    expect(source.inputUrl).toBe('https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md')
+    expect(source.fetchUrl).toBe('https://raw.githubusercontent.com/voidcatcn/void_gh_speed_up/main/README.md')
+    expect(source.fileName).toBe('README.md')
+  })
+
+  it('strips query strings from API mirror inputs', () => {
+    const source = normalizeGitHubInput(
+      'https://api.github.com/repos/voidcatcn/void_gh_speed_up?per_page=10&page=2',
+    )
+
+    expect(source.kind).toBe('api')
+    expect(source.inputUrl).toBe('https://api.github.com/repos/voidcatcn/void_gh_speed_up')
+  })
+
   it.each([
     ['http://github.com/a/b/archive/main.zip', 'https_required'],
     ['https://github.com.evil.example/a/b/archive/main.zip', 'host_not_allowed'],
@@ -88,12 +107,10 @@ describe('normalizeGitHubInput', () => {
     ['https://github.com:8443/a/b/archive/main.zip', 'invalid_url_authority'],
     ['https://github.com/a/b/issues', 'unsupported_github_path'],
     ['https://github.com/a/b/archive/main.rar', 'unsupported_archive'],
-    ['https://github.com/a/b/archive/main.zip?token=x', 'query_not_allowed'],
     ['https://github.com/a/b/blob/main/%2E%2E/secret', 'invalid_path'],
     ['https://gist.githubusercontent.com/user/123/not-raw/file.txt', 'unsupported_gist_path'],
     ['https://api.github.com/users/octocat', 'unsupported_api_path'],
     ['https://api.github.com/repos/a/b/issues', 'unsupported_api_path'],
-    ['https://api.github.com/repos/a/b?per_page=10', 'query_not_allowed'],
     ['https://raw.githubusercontent.com/a/b/main/README.md', 'host_not_allowed'],
   ])('rejects unsafe or unsupported input %s', (input, code) => {
     expect(() => normalizeGitHubInput(input)).toThrowError(
@@ -115,6 +132,24 @@ describe('parseReleaseTarget', () => {
       owner: 'owner',
       repo: 'repo',
       tag: 'v1.2.3',
+    })
+  })
+
+  it('ignores query parameters on repository and release page targets', () => {
+    expect(parseReleaseTarget('voidcatcn/void_gh_speed_up?tab=readme')).toEqual({
+      owner: 'voidcatcn',
+      repo: 'void_gh_speed_up',
+    })
+    expect(
+      parseReleaseTarget('https://github.com/owner/repo/releases/tag/v1.2.3?tab=readme'),
+    ).toEqual({
+      owner: 'owner',
+      repo: 'repo',
+      tag: 'v1.2.3',
+    })
+    expect(parseReleaseTarget('https://api.github.com/repos/owner/repo?per_page=10')).toEqual({
+      owner: 'owner',
+      repo: 'repo',
     })
   })
 

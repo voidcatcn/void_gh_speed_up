@@ -52,6 +52,8 @@ https://<domain>/gh/https://github.com/<owner>/<repo>/...
 /gh?url=https%3A%2F%2Fgithub.com%2F...
 ```
 
+镜像 URL 自身携带的 `?` 查询字符串会被自动忽略，也不会进入缓存键或上游请求。例如 `/github.com/owner/repo/archive/main.zip?download=1` 与不带查询参数的地址共享同一缓存项。
+
 ### 支持的 GitHub 路径
 
 #### 源码归档
@@ -259,7 +261,7 @@ GET /api/resolve?url=https%3A%2F%2Fgithub.com%2Foctocat%2FHello-World%2Fblob%2Fm
 | --- | --- | --- |
 | `url` | 是 | 原始 GitHub HTTPS URL，最大 4096 字符 |
 
-只允许一个 `url` 参数。其他 Query 参数会返回 `400`。
+API 包装层需要 `url` 参数；`url` 内的 GitHub 链接如果带有自己的查询串，会在校验前自动删除。其他 API Query 参数会被忽略，不会进入缓存键或上游请求。
 
 ### 成功响应
 
@@ -306,7 +308,6 @@ GET /api/resolve?url=https%3A%2F%2Fgithub.com%2Foctocat%2FHello-World%2Fblob%2Fm
 | `400` | `invalid_url` | URL 格式错误 |
 | `400` | `https_required` | 不是 HTTPS |
 | `400` | `host_not_allowed` | 主机不在白名单 |
-| `400` | `query_not_allowed` | 原始 GitHub URL 带 Query |
 | `400` | `unsupported_github_path` | GitHub 路径类型不支持 |
 | `400` | `unsupported_api_path` | API 路径超出只读白名单 |
 | `400` | `invalid_path` | 包含路径穿越或不安全路径 |
@@ -400,7 +401,6 @@ GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.
 | 状态码 | code | 说明 |
 | --- | --- | --- |
 | `400` | `source_required` | 旧接口缺少来源 |
-| `400` | `query_not_allowed` | 镜像路径携带 Query |
 | `400` | `not_a_download` | 输入是仓库或 Release 页面 |
 | `403` | `origin_not_allowed` | 浏览器 Origin 不在 CORS 白名单 |
 | `404` | `upstream_not_found` | GitHub 文件不存在或不可公开访问 |

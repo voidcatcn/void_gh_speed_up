@@ -144,9 +144,10 @@ function assertCleanUrl(url: URL): void {
     fail('invalid_url_authority', '链接不能包含账号、密码或自定义端口。')
   }
 
-  if (url.search) {
-    fail('query_not_allowed', '该下载链接不允许携带查询参数。')
-  }
+  // Query strings are never forwarded to GitHub. Drop them before deriving
+  // path-based allowlist checks and cache keys.
+  url.search = ''
+  url.hash = ''
 }
 
 function profileForRef(ref?: string): CacheProfile {
@@ -418,8 +419,6 @@ export function normalizeGitHubInput(input: string): ResolvedSource {
 
   const hostname = url.hostname.toLowerCase()
   url.hostname = hostname
-  url.hash = ''
-
   if (hostname === 'github.com') {
     return parseGithubUrl(url) as ResolvedSource
   }
@@ -442,7 +441,8 @@ export function parseReleaseTarget(input: string): ReleaseTarget {
     fail('release_target_required', '请输入仓库地址或 owner/repo。')
   }
 
-  const shorthand = /^([^/\s]+)\/([^/\s]+?)(?:\.git)?$/.exec(trimmed)
+  const shorthandInput = trimmed.split(/[?#]/, 1)[0] ?? ''
+  const shorthand = /^([^/\s]+)\/([^/\s]+?)(?:\.git)?$/.exec(shorthandInput)
 
   if (shorthand) {
     return {

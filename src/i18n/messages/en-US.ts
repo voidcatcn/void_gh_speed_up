@@ -306,7 +306,6 @@ export default {
   errors: {
     https_required: 'Only HTTPS URLs are accepted.',
     invalid_url_authority: 'URLs cannot include credentials or a custom port.',
-    query_not_allowed: 'Query parameters are not allowed for this URL.',
     invalid_path: 'The URL contains an unsafe path segment.',
     invalid_encoding: 'The URL encoding is invalid.',
     invalid_owner: 'The GitHub owner name is invalid.',

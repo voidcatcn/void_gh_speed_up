@@ -73,9 +73,8 @@ function requestSourceUrl(request: Request): string {
 
   if (url.pathname === '/gh' || url.pathname === '/gh/') {
     const source = url.searchParams.get('url')
-    const extraKeys = [...url.searchParams.keys()].filter((key) => key !== 'url')
 
-    if (!source || extraKeys.length > 0) {
+    if (!source) {
       throw new DownloadError(400, 'source_required', '请在 url 参数中提供 GitHub 链接。')
     }
 
@@ -85,29 +84,17 @@ function requestSourceUrl(request: Request): string {
   const mirrorSource = parseMirrorPath(url.pathname)
 
   if (mirrorSource) {
-    if (url.search) {
-      throw new DownloadError(400, 'query_not_allowed', '下载链接不能携带查询参数。')
-    }
-
     return mirrorSource
   }
 
   const prefixedSource = parseHttpsPrefixedPath(url.pathname)
 
   if (prefixedSource) {
-    if (url.search) {
-      throw new DownloadError(400, 'query_not_allowed', '下载链接不能携带查询参数。')
-    }
-
     return prefixedSource
   }
 
   if (!url.pathname.startsWith('/gh/')) {
     throw new DownloadError(404, 'not_found', '下载接口不存在。')
-  }
-
-  if (url.search) {
-    throw new DownloadError(400, 'query_not_allowed', '下载链接不能携带查询参数。')
   }
 
   const rawValue = url.pathname.slice('/gh/'.length)

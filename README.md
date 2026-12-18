@@ -22,7 +22,7 @@
 
 ## 支持的输入
 
-只接受 HTTPS，不接受账号密码、自定义端口、查询参数或任意路径。
+只接受 HTTPS，不接受账号密码、自定义端口或任意路径；GitHub URL 自带的查询参数会被自动删除。
 
 | 类型 | 示例 |
 | --- | --- |
@@ -253,7 +253,7 @@ GET /api/health
 - 初始主机只允许：`github.com`、`gist.githubusercontent.com`、`api.github.com`。
 - 上游重定向只允许已知 GitHub 主机：`codeload.github.com`、`release-assets.githubusercontent.com`、`objects.githubusercontent.com`、`raw.githubusercontent.com`、`media.githubusercontent.com` 等。
 - 每次重定向重新校验 HTTPS、端口、账号信息和主机名，最多 5 跳。
-- 拒绝路径穿越、编码斜杠、控制字符、超长 URL、查询参数和未知路径语法。
+- 自动丢弃查询参数，拒绝路径穿越、编码斜杠、控制字符、超长 URL 和未知路径语法。
 - 只允许 `GET`、`HEAD`、`OPTIONS`；不读取请求正文。
 - 不向 GitHub 转发 Cookie 或客户端 `Authorization`。
 - 内部 Token 在跳转到非 `api.github.com` 主机前会被移除。
@@ -272,7 +272,7 @@ npm run build
 npx wrangler deploy --dry-run --outdir .wrangler/dry-run
 ```
 
-测试覆盖严格 URL 白名单、Blob→Raw 转换、Cache Profile、恶意主机、凭据 URL、自定义端口、路径穿越、查询参数、API 越权和跨域重定向 Token 泄露。
+测试覆盖严格 URL 白名单、Blob→Raw 转换、Cache Profile、恶意主机、凭据 URL、自定义端口、路径穿越、查询参数净化、API 越权和跨域重定向 Token 泄露。
 
 本地已验证：
 

@@ -252,7 +252,7 @@
         "name": "url",
         "in": "query",
         "required": true,
-        "description": "Original HTTPS GitHub URL. Only this query parameter is allowed.",
+        "description": "API wrapper parameter containing an HTTPS GitHub URL. Any query string inside the GitHub URL is stripped before validation; other API query parameters are ignored.",
         "schema": {
           "type": "string",
           "format": "uri",
@@ -264,7 +264,7 @@
         "name": "url",
         "in": "query",
         "required": true,
-        "description": "owner/repo, GitHub repository URL, Release page URL, or allowed public API repository URL.",
+        "description": "owner/repo, GitHub repository URL, Release page URL, or allowed public API repository URL. Any embedded query string is stripped before parsing; other API query parameters are ignored.",
         "schema": {
           "type": "string",
           "maxLength": 4096
