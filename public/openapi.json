@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "void_gh_speed_up API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Read-only GitHub acceleration APIs. Public download mirror routes are documented in docs/API.md and listed in x-mirror-routes.",
     "license": {
       "name": "MPL-2.0",

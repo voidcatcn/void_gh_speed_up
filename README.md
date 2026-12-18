@@ -28,8 +28,8 @@
 | 类型 | 示例 |
 | --- | --- |
 | 分支源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip` |
-| Release 源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/v1.0.0.tar.gz` |
-| Release 文件 | `https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.0.0/void-gh-speed-up-v1.0.0.zip` |
+| Release 源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/v1.1.0.tar.gz` |
+| Release 文件 | `https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.1.0/void-gh-speed-up-v1.1.0.zip` |
 | Latest Release 文件 | `https://github.com/Atlas-OS/Atlas/releases/latest/download/AtlasManager.exe` |
 | Commit 文件 | `https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md` |
 | Gist Raw | `https://gist.githubusercontent.com/voidcatcn/73e87450d8d5fbe3a2e638851e83662f/raw/a88efc1ed6010381a3b645db733bce91ebe0703b/index.md` |
@@ -207,9 +207,9 @@ npm run deploy:dry
 ### 下载代理
 
 ```text
-GET  /github.com/owner/repo/releases/download/v1.0.0/file.zip
+GET  /github.com/owner/repo/releases/download/v1.1.0/file.zip
 GET  /github.com/owner/repo/releases/latest/download/file.zip
-HEAD /github.com/owner/repo/releases/download/v1.0.0/file.zip
+HEAD /github.com/owner/repo/releases/download/v1.1.0/file.zip
 GET  /github.com/owner/repo/archive/main.zip
 ```
 

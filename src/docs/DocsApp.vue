@@ -172,7 +172,7 @@ onMounted(() => {
         <section class="docs-hero overflow-hidden rounded-[1.8rem] border border-white/[0.08] p-6 sm:p-8">
           <div class="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/[0.07] px-3 py-1.5 text-[10px] font-bold tracking-[0.14em] text-primary">
             <Braces class="size-3.5" />
-            API REFERENCE · v1.0.0
+            API REFERENCE · v1.1.0
           </div>
           <h1 class="mt-5 font-display text-4xl font-extrabold tracking-[-0.045em] text-foreground sm:text-5xl">
             GitHub 下载加速 API

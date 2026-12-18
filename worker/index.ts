@@ -103,7 +103,7 @@ function healthResponse(request: Request, env: Env, requestId: string): Response
     {
       ok: true,
       service: 'void-gh-speed-up',
-      version: '1.0.0',
+      version: '1.1.0',
       security: {
         allowedHosts: ['github.com', 'gist.githubusercontent.com', 'api.github.com'],
         methods: ['GET', 'HEAD'],

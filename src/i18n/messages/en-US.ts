@@ -87,7 +87,7 @@ export default {
   },
   converter: {
     inputAria: 'GitHub download URL',
-    placeholder: 'https://github.com/owner/repo/releases/download/v1.0.0/file.zip',
+    placeholder: 'https://github.com/owner/repo/releases/download/v1.1.0/file.zip',
     submit: 'Convert',
     examplesLabel: 'Valid examples',
     examples: {
