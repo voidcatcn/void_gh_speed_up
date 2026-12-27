@@ -73,12 +73,12 @@ const examples = [
   },
   {
     labelKey: 'converter.examples.releaseSource',
-    value: 'https://github.com/voidcatcn/void_gh_speed_up/archive/v1.1.0.tar.gz',
+    value: 'https://github.com/voidcatcn/void_gh_speed_up/archive/v1.2.0.tar.gz',
     icon: FileArchive,
   },
   {
     labelKey: 'converter.examples.releaseAsset',
-    value: 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.1.0/void-gh-speed-up-v1.1.0.zip',
+    value: 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.0/void-gh-speed-up-v1.2.0.zip',
     icon: PackageOpen,
   },
   {

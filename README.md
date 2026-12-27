@@ -29,8 +29,8 @@
 | 类型 | 示例 |
 | --- | --- |
 | 分支源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/main.zip` |
-| Release 源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/v1.1.0.tar.gz` |
-| Release 文件 | `https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.1.0/void-gh-speed-up-v1.1.0.zip` |
+| Release 源码 | `https://github.com/voidcatcn/void_gh_speed_up/archive/v1.2.0.tar.gz` |
+| Release 文件 | `https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.0/void-gh-speed-up-v1.2.0.zip` |
 | Latest Release 文件 | `https://github.com/Atlas-OS/Atlas/releases/latest/download/AtlasManager.exe` |
 | Commit 文件 | `https://github.com/voidcatcn/void_gh_speed_up/blob/main/README.md` |
 | Gist Raw | `https://gist.githubusercontent.com/voidcatcn/73e87450d8d5fbe3a2e638851e83662f/raw/a88efc1ed6010381a3b645db733bce91ebe0703b/index.md` |
@@ -317,9 +317,9 @@ npm run deploy:dry
 ### 下载代理
 
 ```text
-GET  /github.com/owner/repo/releases/download/v1.1.0/file.zip
+GET  /github.com/owner/repo/releases/download/v1.2.0/file.zip
 GET  /github.com/owner/repo/releases/latest/download/file.zip
-HEAD /github.com/owner/repo/releases/download/v1.1.0/file.zip
+HEAD /github.com/owner/repo/releases/download/v1.2.0/file.zip
 GET  /github.com/owner/repo/archive/main.zip
 ```
 
@@ -342,7 +342,7 @@ If-Range: "upstream-etag"
 POST /api/download-access
 Content-Type: application/json
 
-{"url":"/github.com/owner/repo/releases/download/v1.1.0/file.zip"}
+{"url":"/github.com/owner/repo/releases/download/v1.2.0/file.zip"}
 ```
 
 返回 `size`、`captchaRequired`、`verified`、`captchaConfigured` 与 `thresholdBytes`。需要验证时，再携带 `turnstileToken` 调用同一接口；成功后服务端通过 `Set-Cookie` 下发 15 分钟签名通行证。完整请求/响应字段与错误码见站内 `/docs/` 与 [`docs/API.md`](./docs/API.md)。

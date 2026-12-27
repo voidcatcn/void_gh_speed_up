@@ -242,7 +242,7 @@ watch(
         <button
           type="button"
           class="example-chip"
-          @click="input = 'https://github.com/voidcatcn/void_gh_speed_up/releases/tag/v1.1.0'"
+          @click="input = 'https://github.com/voidcatcn/void_gh_speed_up/releases/tag/v1.2.0'"
         >
           <FileArchive class="size-3" />
           {{ t('release.examples.tag') }}
