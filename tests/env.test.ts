@@ -30,4 +30,12 @@ describe('runtime concurrency configuration', () => {
     expect(getRuntimeConfig({ ...baseEnv, RANGE_MODE: 'single' }).rangeDownloadMode).toBe('single')
     expect(getRuntimeConfig({ ...baseEnv, RANGE_MODE: 'invalid' }).rangeDownloadMode).toBe('single')
   })
+
+  it('defaults the CAPTCHA threshold to 50 MiB and clamps unsafe values', () => {
+    const config = getRuntimeConfig(baseEnv)
+    expect(config.captchaThresholdBytes).toBe(52_428_800)
+    expect(getRuntimeConfig({ ...baseEnv, CAPTCHA_THRESHOLD_BYTES: '1024' }).captchaThresholdBytes).toBe(1_048_576)
+    expect(getRuntimeConfig({ ...baseEnv, CAPTCHA_THRESHOLD_BYTES: '999999999999' }).captchaThresholdBytes).toBe(536_870_912)
+    expect(getRuntimeConfig({ ...baseEnv, CAPTCHA_THRESHOLD_BYTES: 'invalid' }).captchaThresholdBytes).toBe(52_428_800)
+  })
 })

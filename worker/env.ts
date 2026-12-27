@@ -13,6 +13,8 @@ export interface Env {
   RANGE_CONCURRENCY?: string
   RANGE_MODE?: string
   API_TIMEOUT_MS?: string
+  CAPTCHA_THRESHOLD_BYTES?: string
+  TURNSTILE_SECRET_KEY?: string
   DOWNLOAD_RATE_LIMITER?: RateLimiterBinding
   API_RATE_LIMITER?: RateLimiterBinding
 }
@@ -35,6 +37,7 @@ export function getRuntimeConfig(env: Env) {
     rangeConcurrency: integer(env.RANGE_CONCURRENCY, 6, 2, 6),
     rangeDownloadMode: env.RANGE_MODE === 'range' ? 'range' : 'single',
     apiTimeoutMs: integer(env.API_TIMEOUT_MS, 15_000, 3_000, 30_000),
+    captchaThresholdBytes: integer(env.CAPTCHA_THRESHOLD_BYTES, 52_428_800, 1_048_576, 536_870_912),
   }
 }
 

@@ -2,5 +2,8 @@
 # 强烈建议使用只拥有公开仓库只读权限的 fine-grained PAT。
 # GITHUB_TOKEN=github_pat_replace_me
 
+# Cloudflare Turnstile 服务端密钥；大于 50 MiB 的文件必须配置。
+# TURNSTILE_SECRET_KEY=0x4AAAAAAA_replace_me
+
 # 需要跨域调用 API 时，填写逗号分隔的完整 Origin。
 # ALLOWED_ORIGINS=https://example.com

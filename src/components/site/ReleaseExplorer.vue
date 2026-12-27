@@ -27,6 +27,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { copyText } from '@/lib/clipboard'
 import { absoluteProxyUrl, formatBytes, formatDate, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { useDownloadVerification } from '@/composables/useDownloadVerification'
+import DownloadVerificationDialog from './DownloadVerificationDialog.vue'
 
 const props = defineProps<{
   requestId?: number
@@ -45,6 +47,18 @@ const cacheStatus = ref('')
 const copiedPath = ref('')
 let activeController: AbortController | null = null
 const { locale, t, te } = useI18n()
+const {
+  busyPath,
+  dialogOpen,
+  pending,
+  verifying,
+  dialogError,
+  resetSignal,
+  siteKey,
+  beginDownload,
+  submitTurnstileToken,
+  closeDialog,
+} = useDownloadVerification()
 
 const ownerRepo = computed(() => (release.value ? `${release.value.owner}/${release.value.repo}` : ''))
 const totalAssetBytes = computed(() =>
@@ -325,15 +339,17 @@ watch(
                 <Check v-if="copiedPath === archive.path" class="text-primary" />
                 <Copy v-else class="size-3.5" />
               </Button>
-              <a
-                :href="safeProxyUrl(archive.path)"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-white/[0.06] hover:text-foreground"
+              <Button
+                variant="ghost"
+                size="icon"
+                class="size-8"
+                :disabled="busyPath === archive.path"
                 :aria-label="t('release.archive.downloadAria')"
+                @click="beginDownload(archive.path, archive.label)"
               >
-                <Download class="size-3.5" />
-              </a>
+                <LoaderCircle v-if="busyPath === archive.path" class="size-3.5 animate-spin" />
+                <Download v-else class="size-3.5" />
+              </Button>
             </div>
           </div>
         </div>
@@ -371,15 +387,17 @@ watch(
                 <Check v-if="copiedPath === asset.proxyPath" class="text-primary" />
                 <Copy v-else class="size-3.5" />
               </Button>
-              <a
-                :href="safeProxyUrl(asset.proxyPath)"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-white/[0.06] hover:text-foreground"
+              <Button
+                variant="ghost"
+                size="icon"
+                class="size-8"
+                :disabled="busyPath === asset.proxyPath"
                 :aria-label="t('release.assets.downloadAria')"
+                @click="beginDownload(asset.proxyPath, asset.name)"
               >
-                <Download class="size-3.5" />
-              </a>
+                <LoaderCircle v-if="busyPath === asset.proxyPath" class="size-3.5 animate-spin" />
+                <Download v-else class="size-3.5" />
+              </Button>
             </div>
           </div>
         </div>
@@ -400,5 +418,19 @@ watch(
       <ShieldCheck class="mt-0.5 size-3.5 shrink-0 text-primary/80" />
       {{ t('release.note') }}
     </p>
+
+    <DownloadVerificationDialog
+      :open="dialogOpen"
+      :site-key="siteKey"
+      :file-name="pending?.fileName"
+      :size="pending?.size"
+      :threshold-bytes="pending?.thresholdBytes ?? 52428800"
+      :captcha-configured="pending?.captchaConfigured ?? false"
+      :verifying="verifying"
+      :error="dialogError"
+      :reset-signal="resetSignal"
+      @verified="submitTurnstileToken"
+      @close="closeDialog"
+    />
   </div>
 </template>

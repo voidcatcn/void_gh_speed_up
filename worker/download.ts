@@ -7,7 +7,9 @@ import {
   parseMirrorPath,
 } from '../shared/github-source'
 import type { ResolvedSource } from '../shared/types'
+import { hasValidDownloadPass } from './access'
 import { matchCache, putCache, sourceCacheKey } from './cache'
+import { probeUpstream, type UpstreamProbe } from './download-probe'
 import { getRuntimeConfig, type Env } from './env'
 import {
   apiError,
@@ -41,14 +43,6 @@ class DownloadError extends Error {
     this.code = code
     this.headers = headers
   }
-}
-
-interface Probe {
-  finalUrl: URL
-  response: Response
-  size: number
-  etag: string | null
-  lastModified: string | null
 }
 
 interface PartResult {
@@ -221,28 +215,6 @@ function cachedResponse(
   })
 }
 
-async function probeUpstream(source: ResolvedSource, env: Env): Promise<Probe | null> {
-  const headers = makeUpstreamHeaders({
-    identityEncoding: true,
-    accept: source.kind === 'api' ? 'application/vnd.github+json' : 'application/octet-stream',
-  })
-  const result = await fetchWithRedirects(source.fetchUrl, { method: 'HEAD', headers })
-  const size = parseContentLength(result.response.headers)
-
-  if (!result.response.ok || size === null) {
-    await result.response.body?.cancel()
-    return null
-  }
-
-  return {
-    finalUrl: result.finalUrl,
-    response: result.response,
-    size,
-    etag: result.response.headers.get('ETag'),
-    lastModified: result.response.headers.get('Last-Modified'),
-  }
-}
-
 function upstreamFailure(response: Response): never {
   const status = response.status
   void response.body?.cancel()
@@ -294,7 +266,7 @@ function enforceDirectSize(response: Response, env: Env): number | null {
   return size
 }
 
-function probeNotModified(request: Request, probe: Probe): boolean {
+function probeNotModified(request: Request, probe: UpstreamProbe): boolean {
   const ifNoneMatch = request.headers.get('If-None-Match')
 
   if (ifNoneMatch && probe.etag && etagMatches(ifNoneMatch, probe.etag)) {
@@ -306,7 +278,7 @@ function probeNotModified(request: Request, probe: Probe): boolean {
 }
 
 function notModifiedResponse(
-  probe: Probe,
+  probe: UpstreamProbe,
   source: ResolvedSource,
   cors: CorsContext,
   requestId: string,
@@ -466,7 +438,7 @@ async function fetchRangePart(
   start: number,
   end: number,
   total: number,
-  probe: Probe,
+  probe: UpstreamProbe,
   request: Request,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
@@ -575,7 +547,7 @@ function streamFromAsyncIterator(iterator: AsyncGenerator<Uint8Array>): Readable
 }
 
 async function buildSegmentedResponse(
-  probe: Probe,
+  probe: UpstreamProbe,
   request: Request,
   source: ResolvedSource,
   env: Env,
@@ -688,78 +660,108 @@ export async function handleDownload(
 
     const range = request.method === 'GET' ? parseRangeHeader(request.headers.get('Range')) : null
     const cacheKey = await sourceCacheKey(request, source)
+    const config = getRuntimeConfig(env)
+    const captchaVerified = source.kind === 'api' ? true : await hasValidDownloadPass(request, env)
 
     if (!range) {
       const cached = await matchCache(cacheKey)
 
       if (cached) {
+        const cachedSize = parseContentLength(cached.headers)
+
+        if (
+          !captchaVerified &&
+          source.kind !== 'api' &&
+          (cachedSize === null || cachedSize > config.captchaThresholdBytes)
+        ) {
+          void cached.body?.cancel()
+          throw new DownloadError(
+            403,
+            'captcha_required',
+            '下载此文件前需要完成 Cloudflare 验证。',
+            { 'X-Captcha-Required': '1' },
+          )
+        }
+
         return cachedResponse(cached, request, source, cors, requestId)
       }
     }
 
-    const config = getRuntimeConfig(env)
+    const needsProbe =
+      source.kind !== 'api' && (!captchaVerified || config.rangeDownloadMode === 'range')
+    const probe = needsProbe ? await probeUpstream(source) : null
 
-    if (source.kind !== 'api' && config.rangeDownloadMode === 'range') {
-      const probe = await probeUpstream(source, env)
+    if (
+      source.kind !== 'api' &&
+      !captchaVerified &&
+      (!probe || probe.size > config.captchaThresholdBytes)
+    ) {
+      throw new DownloadError(
+        403,
+        'captcha_required',
+        '下载此文件前需要完成 Cloudflare 验证。',
+        { 'X-Captcha-Required': '1' },
+      )
+    }
 
-      if (probe) {
-        if (probe.size > config.maxDownloadBytes) {
-          throw new DownloadError(413, 'download_too_large', '文件超过当前代理的下载大小上限。')
-        }
-
-        if (probeNotModified(request, probe)) {
-          return notModifiedResponse(probe, source, cors, requestId)
-        }
-
-        if (request.method === 'HEAD') {
-          const headers = copyUpstreamHeaders(source, probe.response.headers, cors, requestId, 'BYPASS')
-          return new Response(null, { status: 200, headers })
-        }
-
-        if (
-          !range &&
-          probe.size >= config.multiThreadMinBytes &&
-          probe.size <= config.multiThreadMaxBytes
-        ) {
-          try {
-            return await buildSegmentedResponse(
-              probe,
-              request,
-              source,
-              env,
-              ctx,
-              cacheKey,
-              cors,
-              requestId,
-            )
-          } catch (error) {
-            if (error instanceof DownloadError && error.status === 413) {
-              throw error
-            }
-            console.warn(
-              JSON.stringify({
-                level: 'warn',
-                requestId,
-                code: 'range_fallback',
-                error: error instanceof Error ? error.name : 'UnknownError',
-              }),
-            )
-          }
-        }
-
-        const direct = await directFetch(request, source, env, probe.finalUrl, range, true)
-        return handleDirectResponse(
-          direct,
-          request,
-          source,
-          env,
-          ctx,
-          cacheKey,
-          cors,
-          requestId,
-          range,
-        )
+    if (probe) {
+      if (probe.size > config.maxDownloadBytes) {
+        throw new DownloadError(413, 'download_too_large', '文件超过当前代理的下载大小上限。')
       }
+
+      if (probeNotModified(request, probe)) {
+        return notModifiedResponse(probe, source, cors, requestId)
+      }
+
+      if (request.method === 'HEAD') {
+        const headers = copyUpstreamHeaders(source, probe.response.headers, cors, requestId, 'BYPASS')
+        return new Response(null, { status: 200, headers })
+      }
+
+      if (
+        !range &&
+        config.rangeDownloadMode === 'range' &&
+        probe.size >= config.multiThreadMinBytes &&
+        probe.size <= config.multiThreadMaxBytes
+      ) {
+        try {
+          return await buildSegmentedResponse(
+            probe,
+            request,
+            source,
+            env,
+            ctx,
+            cacheKey,
+            cors,
+            requestId,
+          )
+        } catch (error) {
+          if (error instanceof DownloadError && error.status === 413) {
+            throw error
+          }
+          console.warn(
+            JSON.stringify({
+              level: 'warn',
+              requestId,
+              code: 'range_fallback',
+              error: error instanceof Error ? error.name : 'UnknownError',
+            }),
+          )
+        }
+      }
+
+      const direct = await directFetch(request, source, env, probe.finalUrl, range, true)
+      return handleDirectResponse(
+        direct,
+        request,
+        source,
+        env,
+        ctx,
+        cacheKey,
+        cors,
+        requestId,
+        range,
+      )
     }
 
     const direct = await directFetch(request, source, env, source.fetchUrl, range, true)

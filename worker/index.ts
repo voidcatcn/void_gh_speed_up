@@ -9,6 +9,7 @@ import {
   parseMirrorPath,
 } from '../shared/github-source'
 import type { ResolveResponse } from '../shared/types'
+import { handleDownloadAccess } from './access'
 import { handleDownload } from './download'
 import { getRuntimeConfig, type Env, type RateLimiterBinding } from './env'
 import {
@@ -115,6 +116,10 @@ function healthResponse(request: Request, env: Env, requestId: string): Response
         multiThreadBytes: [config.multiThreadMinBytes, config.multiThreadMaxBytes],
         partBytes: config.rangePartBytes,
       },
+      captcha: {
+        thresholdBytes: config.captchaThresholdBytes,
+        configured: Boolean(env.TURNSTILE_SECRET_KEY),
+      },
       rateLimiting: Boolean(env.DOWNLOAD_RATE_LIMITER || env.API_RATE_LIMITER),
     },
     {
@@ -129,7 +134,8 @@ function isKnownApiPath(pathname: string): boolean {
   return (
     pathname === '/api/health' ||
     pathname === '/api/resolve' ||
-    pathname === '/api/release'
+    pathname === '/api/release' ||
+    pathname === '/api/download-access'
   )
 }
 
@@ -150,7 +156,7 @@ export default {
     }
 
     if (request.method === 'OPTIONS' && (isDownloadPath || isKnownApiPath(url.pathname))) {
-      return corsPreflightResponse(cors)
+      return corsPreflightResponse(cors, url.pathname === '/api/download-access')
     }
 
     if (isDownloadPath) {
@@ -199,6 +205,16 @@ export default {
       }
 
       return handleRelease(request, env, ctx, requestId, cors)
+    }
+
+    if (url.pathname === '/api/download-access') {
+      const limited = await enforceRateLimit(request, env.API_RATE_LIMITER, 'release', requestId, cors)
+
+      if (limited) {
+        return limited
+      }
+
+      return handleDownloadAccess(request, env, requestId, cors)
     }
 
     if (isApiPath) {

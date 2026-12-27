@@ -83,7 +83,7 @@ export default {
     },
     inputSurface: '输入范围',
     auditable: '可审计',
-    warning: '不允许 POST、请求正文、Cookie、Authorization 透传与任意目标主机。',
+    warning: '下载代理不转发 POST、请求正文、Cookie 与 Authorization；仅 /api/download-access 本地读取上限 8 KiB 的验证 JSON。',
   },
   converter: {
     inputAria: 'GitHub 下载链接',
@@ -157,6 +157,19 @@ export default {
     note: 'Release 解析才使用短暂 Worker API；结果经字段筛选与 Edge 缓存，不会把 GitHub Token 暴露给浏览器。',
     toastCopied: '下载链接已复制',
   },
+  verification: {
+    title: '需要 Cloudflare 验证',
+    description: '该文件大于 {threshold}。完成人机验证后，可在 {minutes} 分钟内下载大文件。',
+    unknownSize: '无法从上游确认文件大小；按照安全策略，下载前需要完成 Cloudflare 验证（阈值 {threshold}）。',
+    fileSize: '文件大小：{size}',
+    hint: '请完成下方验证，通过后会自动继续下载。',
+    verifying: '正在验证并准备下载…',
+    cancel: '取消',
+    expired: '验证码已过期，请重新完成验证。',
+    loadFailed: 'Turnstile 加载失败，请检查网络后重试。',
+    failed: 'Cloudflare 验证未通过，请重试。',
+    notConfigured: 'Turnstile 尚未配置。站点管理员需要设置 VITE_TURNSTILE_SITE_KEY 与 TURNSTILE_SECRET_KEY。',
+  },
   architecture: {
     kicker: '缓存拓扑',
     title: '缓存不是一层，是一条退路。',
@@ -211,7 +224,7 @@ export default {
     },
     concurrency: {
       title: '单流优先，6 路作为可选加速',
-      text: 'GitHub CDN 的单流通常具有更低首字节延迟和更少调度开销，因此默认使用单流。设置 RANGE_MODE=range 后，4–32 MiB 文件可启用最多 6 路并发 Range；HEAD、重定向和所有子请求共享平台 6 连接额度。',
+      text: 'GitHub CDN 的单流通常具有更低首字节延迟和更少调度开销，因此默认使用单流。设置 RANGE_MODE=range 后，4–32 MiB 文件可启用最多 6 路并发 Range；HEAD、重定向和所有子请求共享平台 6 连接额度。没有有效通行证时，非 API 文件会先做一次轻量 HEAD 判定验证阈值。',
     },
     flow: {
       staticAssets: '静态资源',
@@ -244,7 +257,7 @@ export default {
       },
       method: {
         title: '方法与正文限制',
-        text: '仅允许 GET、HEAD、OPTIONS；不读取请求正文，不支持上传、删除或任意 API 写入。',
+        text: '下载代理仅允许 GET、HEAD、OPTIONS 且不转发请求正文；唯一的 POST 是 /api/download-access，只读取上限 8 KiB 的验证 JSON，不支持上传、删除或任意写入。',
       },
       credentials: {
         title: '凭据零透传',
@@ -345,5 +358,17 @@ export default {
     method_not_allowed: '此接口不接受当前请求方法。',
     api_not_found: 'API 路径不存在。',
     download_failed: '下载代理暂时不可用，请稍后重试。',
+    captcha_required: '下载大于设定阈值的文件前需要完成 Cloudflare 验证。',
+    captcha_failed: 'Cloudflare 验证失败，请重试。',
+    captcha_not_configured: 'Cloudflare Turnstile 尚未配置。',
+    captcha_token_invalid: 'Cloudflare 验证令牌格式不合法。',
+    unsupported_media_type: '请求必须使用 application/json。',
+    request_too_large: '请求正文超过安全上限。',
+    invalid_json: '请求正文不是有效 JSON。',
+    invalid_request: '请求正文格式不合法。',
+    download_access_failed: '暂时无法检查下载权限，请稍后重试。',
+    rate_limiter_unavailable: '安全限流服务暂时不可用，请稍后重试。',
+    upstream_rejected: 'GitHub 上游连接被安全策略拒绝。',
+    upstream_rate_limited: 'GitHub 上游限流，请稍后重试。',
   },
 } as const

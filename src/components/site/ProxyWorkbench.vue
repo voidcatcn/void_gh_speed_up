@@ -145,6 +145,7 @@ onBeforeUnmount(() => {
               <p><span class="text-primary">GET</span> /github.com/&lt;owner&gt;/&lt;repo&gt;/...</p>
               <p><span class="text-primary">GET</span> /https://github.com/...</p>
               <p><span class="text-secondary-foreground">GET</span> /api/release</p>
+              <p><span class="text-amber-300">POST</span> /api/download-access</p>
               <p><span class="text-sky-300">GET</span> /api/health</p>
             </div>
           </div>

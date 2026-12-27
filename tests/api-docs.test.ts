@@ -44,6 +44,7 @@ describe('API documentation', () => {
 
     expect(spec.openapi).toBe('3.1.0')
     expect(Object.keys(spec.paths as Record<string, unknown>).sort()).toEqual([
+      '/api/download-access',
       '/api/health',
       '/api/release',
       '/api/resolve',
@@ -68,6 +69,7 @@ describe('API documentation', () => {
     expect(markdown).toContain('GET /api/health')
     expect(markdown).toContain('GET /api/resolve')
     expect(markdown).toContain('GET /api/release')
+    expect(markdown).toContain('POST /api/download-access')
     expect(markdown).not.toContain('GET  /gh/https://github.com')
   })
 
@@ -77,6 +79,22 @@ describe('API documentation', () => {
 
     expect(serialized).toContain('/releases/latest/download/{asset}')
     expect(serialized).toContain('query string inside the GitHub URL is stripped')
+  })
+
+  it('documents large-file Turnstile verification and its CSP sources', () => {
+    const spec = readJson<Record<string, unknown>>(openApiPath)
+    const serialized = JSON.stringify(spec)
+    const markdown = readFileSync(markdownPath, 'utf8')
+    const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8')
+
+    expect(serialized).toContain('/api/download-access')
+    expect(serialized).toContain('X-Captcha-Required')
+    expect(serialized).toContain('captchaRequired')
+    expect(serialized).toContain('52428800')
+    expect(markdown).toContain('52428800')
+    expect(markdown).toContain('captcha_required')
+    expect(markdown).toContain('void_download_pass')
+    expect(headers).toContain('https://challenges.cloudflare.com')
   })
 
   it('ships a standalone documentation page entry', () => {

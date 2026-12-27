@@ -13,6 +13,7 @@ import {
   FolderGit2,
   GitCommitHorizontal,
   Link2,
+  LoaderCircle,
   PackageOpen,
   ShieldCheck,
 } from '@lucide/vue'
@@ -25,12 +26,14 @@ import {
 } from '../../../shared/github-source'
 import type { ResolvedSource } from '../../../shared/types'
 import { Badge } from '@/components/ui/badge'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
 import { copyText } from '@/lib/clipboard'
+import { useDownloadVerification } from '@/composables/useDownloadVerification'
+import DownloadVerificationDialog from './DownloadVerificationDialog.vue'
 
 interface ConversionResult {
+  proxyPath: string
   proxyUrl: string
   source: ResolvedSource
 }
@@ -49,6 +52,18 @@ const result = ref<ConversionResult | null>(null)
 const error = ref('')
 const copied = ref(false)
 const { t, te } = useI18n()
+const {
+  busyPath,
+  dialogOpen,
+  pending,
+  verifying,
+  dialogError,
+  resetSignal,
+  siteKey,
+  beginDownload,
+  submitTurnstileToken,
+  closeDialog,
+} = useDownloadVerification()
 
 const examples = [
   {
@@ -131,10 +146,12 @@ function convert(value = input.value): void {
       return
     }
 
+    const proxyPath = buildProxyPath(source.inputUrl)
     input.value = value
     result.value = {
       source,
-      proxyUrl: `${window.location.origin}${buildProxyPath(source.inputUrl)}`,
+      proxyPath,
+      proxyUrl: `${window.location.origin}${proxyPath}`,
     }
   } catch (caught) {
     result.value = null
@@ -263,15 +280,15 @@ function secondsLabel(seconds: number): string {
                 <Check v-if="copied" class="text-primary" />
                 <Copy v-else />
               </Button>
-              <a
-                :href="result.proxyUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                :class="cn(buttonVariants({ variant: 'default', size: 'default' }), 'gap-2')"
+              <Button
+                size="default"
+                :disabled="busyPath === result.proxyPath"
+                @click="beginDownload(result.proxyPath, result.source.fileName)"
               >
-                <Download />
+                <LoaderCircle v-if="busyPath === result.proxyPath" class="animate-spin" />
+                <Download v-else />
                 {{ t('common.download') }}
-              </a>
+              </Button>
             </div>
           </div>
 
@@ -288,5 +305,19 @@ function secondsLabel(seconds: number): string {
       <ShieldCheck class="mt-0.5 size-3.5 shrink-0 text-primary/80" />
       {{ t('converter.note') }}
     </p>
+
+    <DownloadVerificationDialog
+      :open="dialogOpen"
+      :site-key="siteKey"
+      :file-name="pending?.fileName"
+      :size="pending?.size"
+      :threshold-bytes="pending?.thresholdBytes ?? 52428800"
+      :captcha-configured="pending?.captchaConfigured ?? false"
+      :verifying="verifying"
+      :error="dialogError"
+      :reset-signal="resetSignal"
+      @verified="submitTurnstileToken"
+      @close="closeDialog"
+    />
   </div>
 </template>

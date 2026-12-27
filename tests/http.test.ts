@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Env } from '../worker/env'
 import {
+  applyCors,
+  corsPreflightResponse,
   etagMatches,
   parseContentLength,
   resolveCors,
@@ -58,5 +60,24 @@ describe('resolveCors', () => {
     })
 
     expect(resolveCors(request, env).allowed).toBe(false)
+  })
+
+  it('advertises the correct CORS preflight methods for downloads and access POST', () => {
+    const download = corsPreflightResponse({ allowed: true, origin: 'https://app.example' })
+    expect(download.status).toBe(204)
+    expect(download.headers.get('Access-Control-Allow-Methods')).toBe('GET, HEAD, OPTIONS')
+    expect(download.headers.get('Access-Control-Allow-Headers')).toContain('Range')
+    expect(download.headers.get('Access-Control-Expose-Headers')).toContain('X-Captcha-Required')
+
+    const access = corsPreflightResponse({ allowed: true, origin: 'https://app.example' }, true)
+    expect(access.headers.get('Allow')).toBe('POST, OPTIONS')
+    expect(access.headers.get('Access-Control-Allow-Methods')).toBe('POST, OPTIONS')
+    expect(access.headers.get('Access-Control-Allow-Headers')).toBe('Content-Type, Accept')
+  })
+
+  it('exposes the CAPTCHA response header to allowed cross-origin clients', () => {
+    const headers = new Headers()
+    applyCors(headers, { allowed: true, origin: 'https://app.example' })
+    expect(headers.get('Access-Control-Expose-Headers')).toContain('X-Captcha-Required')
   })
 })

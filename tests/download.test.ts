@@ -1,0 +1,248 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDownloadPassCookie } from '../worker/access'
+import { handleDownload } from '../worker/download'
+import type { Env } from '../worker/env'
+
+const SECRET = 'test-turnstile-secret'
+const LARGE_SIZE = 60_000_000
+const baseEnv = { ASSETS: {}, TURNSTILE_SECRET_KEY: SECRET } as Env
+const cors = { allowed: true }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function makeRequest(
+  path = '/github.com/acme/repo/releases/download/v1.0.0/large.zip',
+  options: { cookie?: string; method?: string; range?: string } = {},
+): Request {
+  const headers = new Headers({ 'CF-Connecting-IP': '203.0.113.9' })
+
+  if (options.cookie) {
+    headers.set('Cookie', options.cookie)
+  }
+  if (options.range) {
+    headers.set('Range', options.range)
+  }
+
+  return new Request(`https://proxy.example${path}`, {
+    method: options.method ?? 'GET',
+    headers,
+  })
+}
+
+async function issuePassCookie(): Promise<{ cookie: string; pair: string }> {
+  const cookie = (await createDownloadPassCookie(
+    new Request('https://proxy.example/api/download-access', {
+      headers: { 'CF-Connecting-IP': '203.0.113.9' },
+    }),
+    baseEnv,
+  ))!
+
+  return { cookie, pair: cookie.split(';', 1)[0]! }
+}
+
+function stubCache(entry: Response | undefined) {
+  const match = vi.fn(async () => entry)
+  const put = vi.fn(async () => undefined)
+  vi.stubGlobal('caches', { default: { match, put } })
+  return { match, put }
+}
+
+function createContext(): { ctx: ExecutionContext; drain: () => Promise<void> } {
+  const tasks: Promise<unknown>[] = []
+  const ctx = {
+    waitUntil(task: Promise<unknown>) {
+      tasks.push(task)
+    },
+    passThroughOnException() {},
+  } as unknown as ExecutionContext
+
+  return {
+    ctx,
+    drain: async () => {
+      await Promise.allSettled(tasks)
+    },
+  }
+}
+
+async function errorCode(response: Response): Promise<string | undefined> {
+  const body = (await response.json()) as { error?: { code?: string } }
+  return body.error?.code
+}
+
+describe('handleDownload CAPTCHA enforcement', () => {
+  it('blocks an uncached large file before issuing an upstream GET', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(null, { status: 200, headers: { 'Content-Length': String(LARGE_SIZE) } }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(undefined)
+    const { ctx } = createContext()
+
+    const response = await handleDownload(makeRequest(), baseEnv, ctx, 'req-large', cors)
+
+    expect(response.status).toBe(403)
+    expect(await errorCode(response)).toBe('captcha_required')
+    expect(response.headers.get('X-Captcha-Required')).toBe('1')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'HEAD' })
+  })
+
+  it('allows a large file after a valid signed pass', async () => {
+    const { pair } = await issuePassCookie()
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      expect(init?.method).toBe('GET')
+      return new Response('large-body', {
+        status: 200,
+        headers: { 'Content-Length': String(LARGE_SIZE), 'Content-Type': 'application/octet-stream' },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(undefined)
+    const { ctx, drain } = createContext()
+
+    const response = await handleDownload(
+      makeRequest(undefined, { cookie: pair }),
+      baseEnv,
+      ctx,
+      'req-pass',
+      cors,
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('large-body')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await drain()
+  })
+
+  it('allows a small uncached file without CAPTCHA', async () => {
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'HEAD') {
+        return new Response(null, { status: 200, headers: { 'Content-Length': '10' } })
+      }
+
+      return new Response('small-body', {
+        status: 200,
+        headers: { 'Content-Length': '10', 'Content-Type': 'application/octet-stream' },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(undefined)
+    const { ctx, drain } = createContext()
+
+    const response = await handleDownload(makeRequest(), baseEnv, ctx, 'req-small', cors)
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('small-body')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'HEAD' })
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ method: 'GET' })
+    await drain()
+  })
+
+  it('blocks a cached large response when the pass is missing', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { put } = stubCache(
+      new Response('cached-large', {
+        status: 200,
+        headers: { 'Content-Length': String(LARGE_SIZE) },
+      }),
+    )
+    const { ctx } = createContext()
+
+    const response = await handleDownload(makeRequest(), baseEnv, ctx, 'req-cache-large', cors)
+
+    expect(response.status).toBe(403)
+    expect(await errorCode(response)).toBe('captcha_required')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('blocks a cached response whose size is unknown', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    stubCache(new Response('cached-unknown', { status: 200 }))
+    const { ctx } = createContext()
+
+    const response = await handleDownload(makeRequest(), baseEnv, ctx, 'req-cache-unknown', cors)
+
+    expect(response.status).toBe(403)
+    expect(await errorCode(response)).toBe('captcha_required')
+  })
+
+  it('serves a cached small response without hitting upstream', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(
+      new Response('cached-small', {
+        status: 200,
+        headers: { 'Content-Length': '12', 'Content-Type': 'application/octet-stream' },
+      }),
+    )
+    const { ctx } = createContext()
+
+    const response = await handleDownload(makeRequest(), baseEnv, ctx, 'req-cache-small', cors)
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('X-GH-Proxy-Cache')).toBe('HIT')
+    expect(await response.text()).toBe('cached-small')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('blocks large Range and HEAD requests without a pass', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(null, { status: 200, headers: { 'Content-Length': String(LARGE_SIZE) } }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(undefined)
+    const { ctx } = createContext()
+
+    const rangeResponse = await handleDownload(
+      makeRequest(undefined, { range: 'bytes=0-99' }),
+      baseEnv,
+      ctx,
+      'req-range',
+      cors,
+    )
+    expect(rangeResponse.status).toBe(403)
+    expect(await errorCode(rangeResponse)).toBe('captcha_required')
+
+    const headResponse = await handleDownload(
+      makeRequest(undefined, { method: 'HEAD' }),
+      baseEnv,
+      ctx,
+      'req-head',
+      cors,
+    )
+    expect(headResponse.status).toBe(403)
+    expect(await errorCode(headResponse)).toBe('captcha_required')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps restricted GitHub API metadata exempt from the file CAPTCHA', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response('{}', {
+        status: 200,
+        headers: { 'Content-Length': '2', 'Content-Type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(undefined)
+    const { ctx, drain } = createContext()
+
+    const response = await handleDownload(
+      makeRequest('/api.github.com/repos/acme/repo'),
+      baseEnv,
+      ctx,
+      'req-api',
+      cors,
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('{}')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'GET' })
+    await drain()
+  })
+})

@@ -83,7 +83,7 @@ export default {
     },
     inputSurface: 'Input surface',
     auditable: 'Auditable',
-    warning: 'POST, request bodies, Cookie and Authorization forwarding, and arbitrary hosts are rejected.',
+    warning: 'The download proxy never forwards POST, request bodies, Cookie, or Authorization. Only /api/download-access reads a bounded 8 KiB verification JSON body locally.',
   },
   converter: {
     inputAria: 'GitHub download URL',
@@ -157,6 +157,19 @@ export default {
     note: 'Release lookup uses a short-lived Worker API. Results are field-filtered and edge-cached, and the GitHub token never reaches the browser.',
     toastCopied: 'Download URL copied',
   },
+  verification: {
+    title: 'Cloudflare verification required',
+    description: 'This file is larger than {threshold}. Verify to download large files for the next {minutes} minutes.',
+    unknownSize: 'The upstream did not report a file size. For security, Cloudflare verification is required before downloading (threshold: {threshold}).',
+    fileSize: 'File size: {size}',
+    hint: 'Complete the challenge below and the download will continue automatically.',
+    verifying: 'Verifying and preparing the download…',
+    cancel: 'Cancel',
+    expired: 'The verification challenge expired. Please try again.',
+    loadFailed: 'Turnstile failed to load. Check your connection and try again.',
+    failed: 'Cloudflare verification failed. Please try again.',
+    notConfigured: 'Turnstile is not configured. The site owner must set VITE_TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY.',
+  },
   architecture: {
     kicker: 'CACHE TOPOLOGY',
     title: 'Caching is not a layer. It is a fallback.',
@@ -211,7 +224,7 @@ export default {
     },
     concurrency: {
       title: 'Single-stream first, six lanes as an option',
-      text: 'The GitHub CDN usually delivers lower time-to-first-byte and less scheduling overhead with one stream, so single-stream is the default. Set RANGE_MODE=range to enable up to six concurrent Range lanes for 4–32 MiB files. HEAD, redirects, and every subrequest share the platform limit of six connections.',
+      text: 'The GitHub CDN usually delivers lower time-to-first-byte and less scheduling overhead with one stream, so single-stream is the default. Set RANGE_MODE=range to enable up to six concurrent Range lanes for 4–32 MiB files. HEAD, redirects, and every subrequest share the platform limit of six connections. Without a valid pass, non-API files get one lightweight HEAD to check the verification threshold.',
     },
     flow: {
       staticAssets: 'STATIC ASSETS',
@@ -244,7 +257,7 @@ export default {
       },
       method: {
         title: 'Method and body limits',
-        text: 'Only GET, HEAD, and OPTIONS are accepted. Request bodies are never read, and uploads, deletes, and arbitrary API writes are unsupported.',
+        text: 'The download proxy accepts only GET, HEAD, and OPTIONS and never forwards request bodies. The only POST endpoint is /api/download-access, which reads at most 8 KiB of verification JSON. Uploads, deletes, and arbitrary writes are unsupported.',
       },
       credentials: {
         title: 'Zero credential relay',
@@ -345,5 +358,17 @@ export default {
     method_not_allowed: 'This endpoint does not accept the current request method.',
     api_not_found: 'The API path does not exist.',
     download_failed: 'The download proxy is temporarily unavailable. Please try again.',
+    captcha_required: 'Cloudflare verification is required before downloading files over the configured size threshold.',
+    captcha_failed: 'Cloudflare verification failed. Please try again.',
+    captcha_not_configured: 'Cloudflare Turnstile is not configured.',
+    captcha_token_invalid: 'The Cloudflare verification token is invalid.',
+    unsupported_media_type: 'Requests must use application/json.',
+    request_too_large: 'The request body exceeds the safety limit.',
+    invalid_json: 'The request body is not valid JSON.',
+    invalid_request: 'The request body is invalid.',
+    download_access_failed: 'Could not check download access. Please try again.',
+    rate_limiter_unavailable: 'The security rate limiter is temporarily unavailable. Please try again.',
+    upstream_rejected: 'The GitHub upstream connection was rejected by the security policy.',
+    upstream_rate_limited: 'GitHub upstream is rate limited. Please try again shortly.',
   },
 } as const

@@ -37,7 +37,7 @@ export function applyCors(headers: Headers, cors: CorsContext): void {
   headers.set('Access-Control-Allow-Origin', cors.origin)
   headers.set('Vary', 'Origin')
   headers.set('Cross-Origin-Resource-Policy', 'cross-origin')
-  headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, ETag, CF-Cache-Status, X-GH-Proxy-Cache, X-Request-Id')
+  headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, ETag, CF-Cache-Status, X-GH-Proxy-Cache, X-Captcha-Required, X-Request-Id')
 }
 
 export function applyCommonSecurity(headers: Headers): void {
@@ -51,11 +51,14 @@ export function withRequestId(headers: Headers, requestId: string): Headers {
   return headers
 }
 
-export function corsPreflightResponse(cors: CorsContext): Response {
+export function corsPreflightResponse(cors: CorsContext, allowPost = false): Response {
+  const methods = allowPost ? 'POST, OPTIONS' : 'GET, HEAD, OPTIONS'
   const headers = new Headers({
-    Allow: 'GET, HEAD, OPTIONS',
-    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-    'Access-Control-Allow-Headers': 'Range, If-None-Match, If-Modified-Since, If-Range, Accept',
+    Allow: methods,
+    'Access-Control-Allow-Methods': methods,
+    'Access-Control-Allow-Headers': allowPost
+      ? 'Content-Type, Accept'
+      : 'Range, If-None-Match, If-Modified-Since, If-Range, Accept',
     'Access-Control-Max-Age': '86400',
   })
 
@@ -101,7 +104,7 @@ export function methodNotAllowed(
   cors: CorsContext,
   allow = 'GET, HEAD, OPTIONS',
 ): Response {
-  return apiError(405, 'method_not_allowed', '此接口只接受 GET、HEAD 与 OPTIONS。', requestId, cors, {
+  return apiError(405, 'method_not_allowed', '此接口不接受当前请求方法。', requestId, cors, {
     Allow: allow,
   })
 }

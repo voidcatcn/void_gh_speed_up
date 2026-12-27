@@ -3,7 +3,7 @@
   "info": {
     "title": "void_gh_speed_up API",
     "version": "1.1.0",
-    "description": "Read-only GitHub acceleration APIs. Public download mirror routes are documented in docs/API.md and listed in x-mirror-routes.",
+    "description": "Read-only GitHub acceleration APIs and CAPTCHA-gated large-file download access. Public download mirror routes are documented in docs/API.md and listed in x-mirror-routes.",
     "license": {
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
@@ -33,6 +33,10 @@
     {
       "name": "Release",
       "description": "Filtered public Release metadata"
+    },
+    {
+      "name": "Access",
+      "description": "Large-file download size probing and Cloudflare Turnstile verification"
     }
   ],
   "paths": {
@@ -244,6 +248,86 @@
           }
         }
       }
+    },
+    "/api/download-access": {
+      "post": {
+        "tags": ["Access"],
+        "operationId": "createDownloadAccess",
+        "summary": "Check download size and verify large-file access",
+        "description": "Probes the allowlisted GitHub download size. Files above the configured threshold or with unknown size require a valid Cloudflare Turnstile token and signed pass cookie. The request body must be application/json and at most 8 KiB.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Download size and verification state. A successful Turnstile verification also sets the HttpOnly void_download_pass cookie.",
+            "headers": {
+              "Cache-Control": {
+                "schema": { "type": "string" },
+                "description": "no-store"
+              },
+              "Set-Cookie": {
+                "schema": { "type": "string" },
+                "description": "Signed HttpOnly large-file download pass (15 minutes)"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadAccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidAccessRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessForbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamRejected"
+          },
+          "503": {
+            "$ref": "#/components/responses/AccessServiceUnavailable"
+          }
+        }
+      },
+      "options": {
+        "tags": ["Access"],
+        "operationId": "optionsDownloadAccess",
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          },
+          "403": {
+            "$ref": "#/components/responses/OriginNotAllowed"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -294,6 +378,13 @@
           "enum": ["HIT", "MISS", "BYPASS"]
         }
       },
+      "XCaptchaRequired": {
+        "description": "Set to 1 when the requested non-API download exceeds the CAPTCHA threshold or has unknown size and lacks a valid signed pass.",
+        "schema": {
+          "type": "string",
+          "const": "1"
+        }
+      },
       "RetryAfter": {
         "description": "Seconds to wait before retrying",
         "schema": {
@@ -328,7 +419,7 @@
               "code": {
                 "type": "string",
                 "description": "Stable machine-readable error code",
-                "examples": ["host_not_allowed", "release_not_found", "rate_limited"]
+                "examples": ["host_not_allowed", "release_not_found", "rate_limited", "captcha_required", "captcha_failed"]
               },
               "message": {
                 "type": "string",
@@ -341,7 +432,7 @@
       "HealthResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["ok", "service", "version", "security", "acceleration", "rateLimiting"],
+        "required": ["ok", "service", "version", "security", "acceleration", "captcha", "rateLimiting"],
         "properties": {
           "ok": {
             "type": "boolean",
@@ -405,6 +496,21 @@
               "partBytes": {
                 "type": "integer",
                 "minimum": 524288
+              }
+            }
+          },
+          "captcha": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["thresholdBytes", "configured"],
+            "properties": {
+              "thresholdBytes": {
+                "type": "integer",
+                "minimum": 1048576,
+                "maximum": 536870912
+              },
+              "configured": {
+                "type": "boolean"
               }
             }
           },
@@ -557,12 +663,61 @@
             "$ref": "#/components/schemas/ReleaseInfo"
           }
         }
+      },
+      "DownloadAccessRequest": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Host-based mirror path, HTTPS-prefixed mirror path, or full HTTPS GitHub URL. Embedded query strings are stripped."
+          },
+          "turnstileToken": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "Optional single-use Cloudflare Turnstile token. Required when captchaRequired is true and no valid pass cookie is present."
+          }
+        }
+      },
+      "DownloadAccessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ok", "size", "captchaRequired", "verified", "captchaConfigured", "thresholdBytes"],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "size": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Upstream Content-Length. null means the size could not be confirmed and verification is required."
+          },
+          "captchaRequired": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "captchaConfigured": {
+            "type": "boolean"
+          },
+          "thresholdBytes": {
+            "type": "integer",
+            "minimum": 1048576,
+            "maximum": 536870912
+          }
+        }
       }
     },
     "responses": {
       "Preflight": {
         "description": "CORS preflight response",
         "headers": {
+          "Allow": {
+            "schema": { "type": "string" }
+          },
           "Access-Control-Allow-Methods": {
             "schema": { "type": "string" }
           },
@@ -671,6 +826,54 @@
             "schema": { "$ref": "#/components/schemas/ApiError" }
           }
         }
+      },
+      "InvalidAccessRequest": {
+        "description": "Invalid JSON body, missing or invalid URL, or invalid Turnstile token",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "AccessForbidden": {
+        "description": "Browser Origin is not allowed or Cloudflare CAPTCHA verification failed",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Request body exceeds 8 KiB",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Content-Type must be application/json",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "UpstreamRejected": {
+        "description": "Upstream redirect or host rejected by security policy",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
+      },
+      "AccessServiceUnavailable": {
+        "description": "Turnstile is not configured or the Worker rate limiter is unavailable",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" }
+          }
+        }
       }
     }
   },
@@ -720,5 +923,14 @@
       "pattern": "/gh/https://github.com/{path}",
       "description": "Legacy compatibility route. New URLs must use /github.com/{path}."
     }
-  ]
+  ],
+  "x-download-captcha": {
+    "thresholdBytes": 52428800,
+    "passCookie": "void_download_pass",
+    "passTtlSeconds": 900,
+    "requiredHeader": {
+      "$ref": "#/components/headers/XCaptchaRequired"
+    },
+    "description": "Non-API downloads larger than thresholdBytes or with unknown Content-Length require a Cloudflare Turnstile-issued pass. Missing passes return 403 captcha_required with X-Captcha-Required: 1."
+  }
 }

@@ -1,6 +1,6 @@
 # void_gh_speed_up
 
-面向公开 GitHub 下载场景的 Cloudflare Workers 边缘加速器。静态首页优先、严格输入白名单、浏览器与 Edge 双层缓存、Range 断点续传，以及单流优先、可选 6 路并发的下载模式。
+面向公开 GitHub 下载场景的 Cloudflare Workers 边缘加速器。静态首页优先、严格输入白名单、浏览器与 Edge 双层缓存、Range 断点续传、单流优先与可选 6 路并发下载，以及大文件 Cloudflare Turnstile 人机验证。
 
 > 安全第一，稳定第二，性能第三。它不是开放反向代理，也不支持私有仓库下载。
 
@@ -13,11 +13,12 @@
 - Release 解析才调用只读 Worker API，并对结果做字段筛选和短暂缓存。
 - 链接转换与 Release 解析会按输入类型自动切换，Release 页面和下载链接无需手动换页。
 - 仅放行 GitHub 源码归档、Release 资产、Commit/Blob 文件、Gist Raw 与受限公开 API。
+- 大于 50 MiB 或上游未报告大小的非 API 文件强制通过 Cloudflare Turnstile；验证成功后签发 15 分钟、按 IP 绑定的 HMAC HttpOnly 通行证。
 - 下载支持 `ETag`、`Last-Modified`、单段 `Range` 断点续传和条件请求 `304`。
 - 默认使用低延迟单流下载；设置 `RANGE_MODE=range` 后可启用最多 6 路并发 Range 任务。
 - 浏览器缓存、Cloudflare Cache API、GitHub 条件请求三层收敛。
 - 精确主机与路径白名单、重定向复验、大小上限、按 IP 限流、CORS 白名单。
-- 不转发 Cookie、客户端 `Authorization`、请求正文或敏感请求头。
+- 不向 GitHub 转发 Cookie、客户端 `Authorization`、请求正文或敏感请求头；验证 API 仅在 Worker 本地读取有上限的 JSON。
 - 使用 Vue 3、shadcn-vue、Tailwind CSS 4、Reka UI 与 Lucide 构建的响应式首页。
 - 中英双语界面，支持浏览器语言检测、URL `lang` 参数与本地记忆。
 
@@ -62,6 +63,8 @@ Strict allowlist + redirect validation + rate limit
 GitHub / codeload / release-assets
 ```
 
+大文件验证使用独立轻量入口：浏览器点击下载后先请求 `POST /api/download-access`，Worker 通过 HEAD 探测上游长度；大于 `CAPTCHA_THRESHOLD_BYTES`（默认 50 MiB）或长度未知时打开 Turnstile，验证通过后签发 HMAC 签名 Cookie。直接访问下载地址、命中 Cache API、发送 HEAD 或 Range 请求都无法绕过该检查。
+
 ### 计费边界
 
 必须区分四种容易混淆的机制：
@@ -102,14 +105,16 @@ GitHub / codeload / release-assets
 | Worker 单流（默认，含缓存写入） | 29.6s | 0.62s |
 | Worker Cache API 命中 | 0.074s | 0.014s |
 
-这是本机 Wrangler 环境对同一个约 15 MiB Release 资产的对比，不代表所有地区，但清楚暴露了两个瓶颈：
+这是本机 Wrangler 环境对同一个约 15 MiB Release 资产传输路径的对比（不包含首次 Turnstile 验证耗时），不代表所有地区，但清楚暴露了两个瓶颈：
 
 1. 旧 Range 实现要等完整首片才能开始响应，TTFB 被 2 MiB 分片串行拖慢。
 2. 多条 Range 请求增加了请求调度、内存组装和后端连接开销；GitHub CDN 已足够快时不会带来吞吐收益。
 
 当前优化：
 
-- 默认完全跳过 HEAD 探测和 Range 组装，直接流式 GET。
+- `RANGE_MODE=single` 不做 Range 组装；已持有效通行证或受限 API 请求直接流式 GET。
+- 没有有效通行证的非 API 请求会先执行一次轻量 HEAD 判断大文件阈值；Cache API 命中时直接校验缓存的 `Content-Length`，不访问 GitHub。
+- Turnstile 脚本只在点击大文件并打开验证弹窗时按需加载，首页初始加载不会请求 Cloudflare 挑战脚本。
 - 已知 `Content-Length` 时直接流式返回，未知长度才启用字节计数保护。
 - 浏览器缓存和 Worker Cache API 仍正常工作。
 - 可选 `RANGE_MODE=range`：只对 4–32 MiB 文件启用分片，2 MiB 分片，最多 6 路。
@@ -133,6 +138,35 @@ RANGE_MODE=range
 
 响应同时发送 `Cache-Control`、`CDN-Cache-Control` 与 `Cloudflare-CDN-Cache-Control`。浏览器命中不会到达 Worker；Worker 内部 Cache API 以规范化上游 URL 的 SHA-256 作为键，避免把客户端 Range、CORS 或请求 ID 混入缓存。`Range` / `206` 响应强制 `no-store`，避免部分内容污染整文件缓存。
 
+## 大文件人机验证
+
+默认阈值为 **50 MiB（52,428,800 字节）**，可通过 `CAPTCHA_THRESHOLD_BYTES` 调整。规则是 fail closed：
+
+- 上游给出可信 `Content-Length` 且不超过阈值：不需要验证，直接下载。
+- 大于阈值，或上游未报告文件大小：必须完成 Cloudflare Turnstile。
+- 受限 GitHub API 元数据不是文件下载，不触发大文件验证。
+
+验证流程：
+
+1. 首页先调用 `POST /api/download-access`，Worker 使用 HEAD 探测真实大小。
+2. 需要验证时，浏览器按需加载 Turnstile，并把一次性 token 提交给同一接口。
+3. Worker 调用 Cloudflare `siteverify`，校验 `success`、`action=download`，并在返回 `hostname` 时校验其与当前域名一致。
+4. 验证成功后签发 `void_download_pass` Cookie：HMAC-SHA256 签名、15 分钟有效、绑定 `CF-Connecting-IP`、`HttpOnly`、`SameSite=Lax`，HTTPS 下带 `Secure`。
+
+无有效通行证访问大文件或未知大小文件时，下载接口返回 `403 captcha_required` 与 `X-Captcha-Required: 1`。Cache API 命中、`HEAD`、单段 `Range` 和旧 `/gh/...` 入口都执行同一检查，不能借缓存绕过。通行证 15 分钟内对同一 IP 生效，因此同一用户连续下载多个大文件无需重复验证。
+
+### Turnstile 配置
+
+1. 在 Cloudflare Dashboard 创建 Turnstile Widget，并在 Hostname 列表加入生产域名；本地开发再加入 `localhost`。
+2. 将公开 **Site Key** 作为 `VITE_TURNSTILE_SITE_KEY` 传给 Vite 构建环境（Cloudflare Workers Builds 使用构建变量，本地使用 `.env.local`）。
+3. 将 **Secret Key** 写入 Worker Secret：
+
+```bash
+npx wrangler secret put TURNSTILE_SECRET_KEY
+```
+
+`TURNSTILE_SECRET_KEY` 同时用于服务端 `siteverify` 与通行证 HMAC 签名，绝不会下发浏览器。Secret 未配置时，大文件下载会安全失败，不会静默放行。
+
 ## 快速开始
 
 要求 Node.js `>=22.12.0`。
@@ -150,6 +184,8 @@ npm run dev
 
 本地可复制 `.dev.vars.example` 为 `.dev.vars` 并填写公开仓库只读 Token。
 
+本地调试大文件验证流程时，还需要把 `.env.example` 复制为 `.env.local` 并填写 `VITE_TURNSTILE_SITE_KEY`，同时在 `.dev.vars` 中填写同一 Widget 的 `TURNSTILE_SECRET_KEY`。
+
 ## 界面语言
 
 前端内置中文与英文，不需要外部翻译服务：
@@ -166,10 +202,13 @@ npm run dev
 ```bash
 npx wrangler login
 npx wrangler secret put GITHUB_TOKEN
-npm run deploy
+npx wrangler secret put TURNSTILE_SECRET_KEY
+VITE_TURNSTILE_SITE_KEY=0x4AAAAAAA... npm run deploy
 ```
 
-`GITHUB_TOKEN` 是可选项，但强烈建议配置。Cloudflare Worker 共享出口 IP 访问未认证 GitHub API 时，很容易触发每小时 60 次的匿名限额。
+`GITHUB_TOKEN` 是可选项，但强烈建议配置。Cloudflare Worker 共享出口 IP 访问未认证 GitHub API 时，很容易触发每小时 60 次的匿名限额。`TURNSTILE_SECRET_KEY` 与 `VITE_TURNSTILE_SITE_KEY` 在大文件验证功能中是必需项，必须来自同一个 Turnstile Widget。
+
+`VITE_TURNSTILE_SITE_KEY` 是 Vite 构建期变量，不是 Worker Secret；使用 Cloudflare Workers Builds 时请配置构建环境变量，而不是写入 `wrangler.jsonc` 的 Worker vars。Windows PowerShell 可以先执行 `$env:VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAA..."`，再执行 `npm run deploy`。
 
 建议使用 **fine-grained PAT + Public Repositories (read-only)**。Worker 还会主动拒绝私有仓库，即使 Token 意外拥有私有仓库权限。
 
@@ -194,11 +233,14 @@ npm run deploy:dry
 | `RANGE_CONCURRENCY` | `6` | 每次 Worker 调用的并发出站连接；代码上限 6 |
 | `RANGE_MODE` | `single` | `single` 单流优先；`range` 启用可选 6 路 Range |
 | `API_TIMEOUT_MS` | `15000` | GitHub API 连接超时 |
+| `CAPTCHA_THRESHOLD_BYTES` | `52428800` | 大文件人机验证阈值，默认 50 MiB；代码限制在 1–512 MiB |
+| `TURNSTILE_SECRET_KEY` | 未设置 | Secret；Turnstile 服务端验证与通行证 HMAC 签名密钥 |
+| `VITE_TURNSTILE_SITE_KEY` | 未设置 | 构建期公开变量；Turnstile Site Key，不是 Secret |
 
 默认限流规则在 `wrangler.jsonc`：
 
 - 下载：60 请求 / IP / 60 秒
-- Release API：30 请求 / IP / 60 秒
+- Release API 与 `/api/download-access`：30 请求 / IP / 60 秒
 
 生产环境仍建议在 Cloudflare WAF 针对 `/github.com/*` 与 `/api.github.com/*` 增加区域级限流、Bot Fight Mode 和异常 URL 长度规则。
 
@@ -226,6 +268,17 @@ If-Range: "upstream-etag"
 
 不支持多段 Range，避免响应重组和资源放大。
 
+### 大文件访问验证
+
+```http
+POST /api/download-access
+Content-Type: application/json
+
+{"url":"/github.com/owner/repo/releases/download/v1.1.0/file.zip"}
+```
+
+返回 `size`、`captchaRequired`、`verified`、`captchaConfigured` 与 `thresholdBytes`。需要验证时，再携带 `turnstileToken` 调用同一接口；成功后服务端通过 `Set-Cookie` 下发 15 分钟签名通行证。完整请求/响应字段与错误码见站内 `/docs/` 与 [`docs/API.md`](./docs/API.md)。
+
 ### Release 解析
 
 ```text
@@ -249,7 +302,7 @@ GET /api/resolve?url=https%3A%2F%2Fgithub.com%2Foctocat%2FHello-World%2Fblob%2Fm
 GET /api/health
 ```
 
-返回当前大小上限、分片配置与限流绑定状态，不包含任何 Secret。
+返回当前大小上限、分片配置、限流绑定状态，以及 `captcha.thresholdBytes` 与 `captcha.configured`。不包含任何 Secret。
 
 ## 安全设计
 
@@ -257,7 +310,8 @@ GET /api/health
 - 上游重定向只允许已知 GitHub 主机：`codeload.github.com`、`release-assets.githubusercontent.com`、`objects.githubusercontent.com`、`raw.githubusercontent.com`、`media.githubusercontent.com` 等。
 - 每次重定向重新校验 HTTPS、端口、账号信息和主机名，最多 5 跳。
 - 自动丢弃查询参数，拒绝路径穿越、编码斜杠、控制字符、超长 URL 和未知路径语法。
-- 只允许 `GET`、`HEAD`、`OPTIONS`；不读取请求正文。
+- 下载代理只允许 `GET`、`HEAD`、`OPTIONS`，且不向 GitHub 转发请求正文；唯一的 POST 接口 `/api/download-access` 只读取上限 8 KiB 的 JSON 验证请求。
+- 大于 50 MiB 或上游未报告长度的非 API 文件强制 Turnstile；验证通行证使用 HMAC-SHA256、15 分钟过期并绑定客户端 IP，Cache API、HEAD 与 Range 均无法绕过。
 - 不向 GitHub 转发 Cookie 或客户端 `Authorization`。
 - 内部 Token 在跳转到非 `api.github.com` 主机前会被移除。
 - API 使用 Token 前会检查仓库是否为公开仓库。
@@ -275,7 +329,7 @@ npm run build
 npx wrangler deploy --dry-run --outdir .wrangler/dry-run
 ```
 
-测试覆盖严格 URL 白名单、Blob→Raw 转换、Cache Profile、恶意主机、凭据 URL、自定义端口、路径穿越、查询参数净化、API 越权和跨域重定向 Token 泄露。
+测试覆盖严格 URL 白名单、Blob→Raw 转换、Cache Profile、恶意主机、凭据 URL、自定义端口、路径穿越、查询参数净化、API 越权、跨域重定向 Token 泄露，以及大文件阈值、Turnstile action 校验、签名通行证防伪造/过期/IP 绑定、缓存与 Range 防绕过。
 
 本地已验证：
 
@@ -290,10 +344,14 @@ npx wrangler deploy --dry-run --outdir .wrangler/dry-run
 ```text
 shared/github-source.ts  白名单与 URL 语法（前后端共用）
 worker/index.ts          路由、CORS、限流与健康检查
+worker/access.ts         大文件探测、Turnstile 校验与签名通行证
+worker/download-probe.ts 上游 HEAD 大小探测（下载与验证共用）
 worker/download.ts       Range、缓存与下载响应
 worker/release.ts        Release API 聚合
 worker/upstream.ts       上游主机与重定向白名单
 worker/cache.ts          Cache API 键与持久化
+src/composables/useDownloadVerification.ts 下载前验证流程
+src/components/site/DownloadVerificationDialog.vue Turnstile 验证弹窗
 src/                     Vue + shadcn-vue 首页
 tests/                   安全与解析测试
 wrangler.jsonc           Workers / Assets / Rate Limit 配置
@@ -306,6 +364,9 @@ wrangler.jsonc           Workers / Assets / Rate Limit 配置
 - Cloudflare Cache API 的可用容量、对象大小和子请求上限取决于账户计划与区域。
 - `RANGE_MODE=range` 时依赖上游正确支持 Range；不支持时会自动回退为单流。
 - 浏览器是否复用大文件缓存由浏览器策略决定；响应头已提供强缓存语义，但客户端仍可主动清理或禁用缓存。
+- `TURNSTILE_SECRET_KEY` 或 `VITE_TURNSTILE_SITE_KEY` 未配置时，大文件验证会 fail closed，不会静默放行。
+- 上游不返回 `Content-Length` 的文件（例如 codeload 动态生成的分支或 Release 源码归档）按未知大小处理，因此即使实际小于 50 MiB 也需要验证。
+- 通行证在 15 分钟内对同一 IP 的任意大文件生效，是短期防滥用会话，不是单文件一次性令牌。
 
 ## 合规
 

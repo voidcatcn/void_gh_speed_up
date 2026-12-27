@@ -2,7 +2,7 @@
 
 版本：`1.1.0`
 
-本文档描述公开 GitHub 下载镜像、链接解析、Release 解析和健康检查接口。机器可读的 JSON API 定义见 [`public/openapi.json`](../public/openapi.json)。
+本文档描述公开 GitHub 下载镜像、大文件访问验证、链接解析、Release 解析和健康检查接口。机器可读的 JSON API 定义见 [`public/openapi.json`](../public/openapi.json)。
 
 ## 基础信息
 
@@ -17,7 +17,8 @@ https://<domain>
 ### 通用约定
 
 - 下载镜像支持 `GET`、`HEAD` 和 `OPTIONS`。
-- JSON API 支持 `GET` 和 `OPTIONS`；`/api/health` 额外支持 `HEAD`。
+- 大文件访问验证端点 `/api/download-access` 支持 `POST` 和 `OPTIONS`，正文必须是 `application/json` 且不超过 8 KiB。
+- 其余 JSON API 支持 `GET` 和 `OPTIONS`；`/api/health` 额外支持 `HEAD`。
 - 请求和响应均使用 UTF-8。
 - JSON 错误响应的 `error.code` 是稳定标识；`error.message` 是可直接展示的人类可读文本，不应作为程序判断条件。
 - 每个响应包含 `X-Request-Id`，可用于与服务端日志关联。
@@ -120,6 +121,40 @@ curl --head \
   'https://<domain>/github.com/cli/cli/archive/refs/tags/v2.106.0.zip'
 ```
 
+### 大文件验证
+
+默认阈值为 **50 MiB（52,428,800 字节）**，可通过环境变量 `CAPTCHA_THRESHOLD_BYTES` 调整。对非 API 文件下载：
+
+| 上游大小 | 是否需要通行证 |
+| --- | --- |
+| 已知且 `<= thresholdBytes` | 否，直接下载 |
+| `> thresholdBytes` | 是 |
+| 未知（HEAD 未返回 `Content-Length`） | 是，fail closed |
+
+受限 GitHub API 元数据响应不是文件下载，不触发大文件验证。
+
+浏览器或客户端先调用 [`POST /api/download-access`](#post-api-download-access) 探测大小并完成 Cloudflare Turnstile。验证通过后，服务端下发 `void_download_pass` Cookie：HMAC-SHA256 签名、15 分钟有效、绑定 `CF-Connecting-IP`、`HttpOnly`、`SameSite=Lax`，HTTPS 下带 `Secure`。同一 IP 在有效期内下载其他大文件也无需重复验证。
+
+上游未返回 `Content-Length` 的文件（例如 codeload 动态生成的分支或 Release 源码归档）按未知大小处理，因此即使实际内容小于 50 MiB 也会要求验证。
+
+没有有效通行证时，下载大文件或未知大小文件会返回：
+
+```http
+HTTP/1.1 403 Forbidden
+X-Captcha-Required: 1
+Cache-Control: no-store
+
+{
+  "ok": false,
+  "error": {
+    "code": "captcha_required",
+    "message": "下载此文件前需要完成 Cloudflare 验证。"
+  }
+}
+```
+
+该检查覆盖缓存命中、`HEAD`、单段 `Range` 和旧 `/gh/...` 兼容入口。Cache API 命中时会校验缓存响应的 `Content-Length`；缺失或超阈值时同样拒绝。
+
 ### Range 与断点续传
 
 仅支持单段字节 Range：
@@ -188,7 +223,10 @@ If-Modified-Since: Wed, 01 Jan 2025 00:00:00 GMT
 ### 大小与并发限制
 
 - 默认单文件上限：512 MiB。
-- 默认下载模式：单流 `single`，避免 HEAD 探测和 Range 重组带来的首字节延迟。
+- 默认大文件验证阈值：50 MiB（52,428,800 字节）。
+- 默认下载模式：单流 `single`，不进行 Range 重组。
+- 没有有效通行证的非 API 文件在下载前会执行一次轻量 HEAD 探测以判断验证阈值；Cache API 命中时直接校验缓存的 `Content-Length`，不访问 GitHub。
+- 已持有效通行证且为单流模式时，直接 GET，不额外执行 HEAD。
 - 设置 `RANGE_MODE=range` 后启用可选分片模式。
 - 默认分片范围：4 MiB 至 32 MiB。
 - 默认分片大小：2 MiB。
@@ -232,6 +270,10 @@ HEAD /api/health
     "multiThreadBytes": [4194304, 33554432],
     "partBytes": 2097152
   },
+  "captcha": {
+    "thresholdBytes": 52428800,
+    "configured": true
+  },
   "rateLimiting": true
 }
 ```
@@ -248,6 +290,8 @@ HEAD /api/health
 | `acceleration.concurrentRangeWorkers` | integer | 逻辑 Range 并发数 |
 | `acceleration.multiThreadBytes` | [integer, integer] | 启用分片的文件大小范围 |
 | `acceleration.partBytes` | integer | 每个分片的字节大小 |
+| `captcha.thresholdBytes` | integer | 大文件验证阈值（字节） |
+| `captcha.configured` | boolean | 是否已配置 `TURNSTILE_SECRET_KEY` |
 | `rateLimiting` | boolean | 是否绑定了 Worker Rate Limiter |
 
 ## GET /api/resolve
@@ -399,6 +443,87 @@ GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.
 | `503` | `github_rate_limited` | GitHub API 配额耗尽 |
 | `504` | `github_api_timeout` | GitHub API 超时 |
 
+## POST /api/download-access
+
+检查目标下载大小，并在需要时验证 Cloudflare Turnstile。验证成功后通过 `Set-Cookie` 下发短期通行证。
+
+### 请求
+
+```http
+POST /api/download-access
+Content-Type: application/json
+Accept: application/json
+```
+
+```json
+{
+  "url": "/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.1.0/void-gh-speed-up-v1.1.0.zip",
+  "turnstileToken": "optional-turnstile-token"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `url` | string | 是 | `/github.com/...`、`/https://github.com/...` 或完整 HTTPS GitHub URL；自带查询参数会自动删除；最大 4096 字符 |
+| `turnstileToken` | string | 否 | Cloudflare Turnstile 一次性 token，最大 2048 字符；仅在 `captchaRequired=true` 且当前没有有效通行证时需要 |
+
+请求正文必须是 JSON object，且 UTF-8 编码后不超过 8 KiB。未知字段会被忽略。
+
+### 成功响应
+
+状态码：`200 OK`
+
+```json
+{
+  "ok": true,
+  "size": 125829120,
+  "captchaRequired": true,
+  "verified": false,
+  "captchaConfigured": true,
+  "thresholdBytes": 52428800
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `ok` | boolean | 固定为 `true` |
+| `size` | integer/null | 上游 `Content-Length`；`null` 表示无法确认大小，会要求验证 |
+| `captchaRequired` | boolean | 是否需要有效大文件通行证 |
+| `verified` | boolean | 当前请求是否已持有有效通行证，或本次 token 验证成功 |
+| `captchaConfigured` | boolean | Worker 是否已配置 `TURNSTILE_SECRET_KEY` |
+| `thresholdBytes` | integer | 当前生效的验证阈值（字节） |
+
+`captchaRequired=false` 时客户端可直接开始下载。`captchaRequired=true` 且 `verified=false` 时，需要完成 Turnstile 并携带 `turnstileToken` 再次请求。服务端会校验 `siteverify` 返回的 `success`、`action=download`，并在 `hostname` 存在时校验其与当前域名一致。若此时 `captchaConfigured=false`，服务端会 fail closed，不会放行大文件。
+
+验证成功时响应附带：
+
+```http
+Set-Cookie: void_download_pass=<expires>.<hmac>; Path=/; Max-Age=900; HttpOnly; SameSite=Lax; Secure
+```
+
+通行证使用 `TURNSTILE_SECRET_KEY` 做 HMAC-SHA256 签名，绑定 `CF-Connecting-IP`，有效期 15 分钟。浏览器前端必须使用同源 `credentials` 让 Cookie 生效；`HttpOnly` 表示 JavaScript 无法读取该 Cookie。
+
+### 常见错误
+
+| 状态码 | code | 说明 |
+| --- | --- | --- |
+| `400` | `invalid_json` | 请求正文不是有效 JSON |
+| `400` | `invalid_request` | 请求正文必须是 JSON object |
+| `400` | `url_required` | 缺少 `url` 或 `url` 过长 |
+| `400` | `captcha_token_invalid` | `turnstileToken` 类型或长度不合法 |
+| `400` | `not_a_download` | 输入是可下载文件之外的仓库或 Release 页面 |
+| `400`/`414` | GitHub 输入校验错误 | 同 `/api/resolve`，如 `host_not_allowed`、`invalid_path`、`url_too_long` |
+| `403` | `origin_not_allowed` | 浏览器 Origin 不在 CORS 白名单 |
+| `403` | `captcha_failed` | Turnstile `siteverify` 失败、`action` 不是 `download`，或 `hostname` 不匹配 |
+| `405` | `method_not_allowed` | 只接受 `POST` 与 `OPTIONS` |
+| `413` | `request_too_large` | 请求正文超过 8 KiB |
+| `415` | `unsupported_media_type` | Content-Type 不是 `application/json` |
+| `429` | `rate_limited` | 与 Release API 共用限流桶并触发限制 |
+| `502` | `upstream_rejected` | 上游重定向或主机被安全策略拒绝 |
+| `502` | `download_access_failed` | 访问检查内部错误 |
+| `503` | `captcha_not_configured` | 服务端尚未配置 Turnstile Secret |
+| `503` | `rate_limiter_unavailable` | Worker 限流服务暂时不可用 |
+
 ## 下载接口错误
 
 | 状态码 | code | 说明 |
@@ -406,6 +531,7 @@ GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.
 | `400` | `source_required` | 旧接口缺少来源 |
 | `400` | `not_a_download` | 输入是仓库或 Release 页面 |
 | `403` | `origin_not_allowed` | 浏览器 Origin 不在 CORS 白名单 |
+| `403` | `captcha_required` | 大于阈值或大小未知，且没有有效通行证；响应含 `X-Captcha-Required: 1` |
 | `404` | `upstream_not_found` | GitHub 文件不存在或不可公开访问 |
 | `405` | `method_not_allowed` | 不支持的方法 |
 | `413` | `download_too_large` | 超过下载大小上限 |
@@ -436,7 +562,7 @@ GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.
 
 默认只允许同源请求。部署时可通过 `ALLOWED_ORIGINS` 配置逗号分隔的 HTTPS Origin。
 
-允许的预检头：
+下载镜像的预检响应：
 
 ```http
 Access-Control-Allow-Methods: GET, HEAD, OPTIONS
@@ -444,11 +570,19 @@ Access-Control-Allow-Headers: Range, If-None-Match, If-Modified-Since, If-Range,
 Access-Control-Max-Age: 86400
 ```
 
+`/api/download-access` 的预检响应：
+
+```http
+Access-Control-Allow-Methods: POST, OPTIONS
+Access-Control-Allow-Headers: Content-Type, Accept
+Access-Control-Max-Age: 86400
+```
+
 跨域客户端可读取以下响应头：
 
 ```text
 Content-Length, Content-Range, Accept-Ranges, ETag,
-CF-Cache-Status, X-GH-Proxy-Cache, X-Request-Id
+CF-Cache-Status, X-GH-Proxy-Cache, X-Captcha-Required, X-Request-Id
 ```
 
 ## 限流
@@ -458,7 +592,7 @@ CF-Cache-Status, X-GH-Proxy-Cache, X-Request-Id
 | 范围 | 限制 |
 | --- | --- |
 | 下载镜像 | 60 请求 / IP / 60 秒 |
-| `/api/release` | 30 请求 / IP / 60 秒 |
+| `/api/release` 与 `/api/download-access` | 30 请求 / IP / 60 秒（共用桶） |
 
 超过限制返回 `429` 和 `Retry-After: 60`：
 
@@ -482,6 +616,7 @@ CF-Cache-Status, X-GH-Proxy-Cache, X-Request-Id
 - 携带账号密码、自定义端口或客户端 Authorization 的下载
 - 多段 Range
 - 非 HTTPS 上游
+- 绕过 Turnstile 或伪造 `void_download_pass` 通行证
 - 关闭安全检查的“直通模式”
 
 ## OpenAPI
