@@ -46,6 +46,74 @@ GitHub API 输入只允许以下只读表面：
 - `/repos/{owner}/{repo}/releases/tags/{tag}`
 - `/repos/{owner}/{repo}/tags`
 
+## 使用方法
+
+### 1. 在线转换并下载
+
+1. 打开部署后的首页 `https://<domain>/`，默认进入「链接转换」。
+2. 粘贴合法的 GitHub 下载链接，点击「转换」；转换完全在浏览器本地完成，不会调用 Worker。
+3. 点击「下载」。小于等于 50 MiB 且大小已知的文件会直接开始下载；大于 50 MiB 或上游未报告大小时，会在弹窗中要求完成 Cloudflare Turnstile。
+4. 验证通过后会自动继续下载，并签发 15 分钟内有效、绑定当前 IP 的 `void_download_pass` HttpOnly 通行证；有效期内再次下载其他大文件无需重复验证。
+
+页面支持 `?lang=zh` 与 `?lang=en` 切换中英文，站内 API 文档位于 `/docs/`，OpenAPI 3.1 定义位于 `/openapi.json`。
+
+### 2. 解析并下载 Release
+
+1. 在首页切换到「Release 解析」，输入 `owner/repo`、仓库主页、Release 页面或 Release 下载链接。
+2. 页面会列出源码 ZIP / TAR.GZ 归档与最多 100 个 Release 资产，并提供一键复制加速 URL 或直接下载。
+3. 若输入的是下载文件链接，会自动切换回「链接转换」；若输入的是仓库或 Release 页面，则自动切换到「Release 解析」。
+4. `https://github.com/<owner>/<repo>/releases/latest/download/<asset>` 同样支持，新版本发布后无需改动原链接。
+
+### 3. 直接拼接加速 URL
+
+推荐使用主机路径格式，不需要 `/gh/` 前缀：
+
+```text
+原始链接：https://github.com/owner/repo/releases/download/vX.Y.Z/file.zip
+加速链接：https://<domain>/github.com/owner/repo/releases/download/vX.Y.Z/file.zip
+```
+
+也可以保留完整 HTTPS 前缀，或使用旧版 `/gh/...` 兼容入口：
+
+```text
+https://<domain>/https://github.com/owner/repo/releases/download/vX.Y.Z/file.zip
+https://<domain>/gh/https://github.com/owner/repo/releases/download/vX.Y.Z/file.zip
+```
+
+GitHub URL 或镜像 URL 自带的查询参数（如 `?download=1`）会被自动删除，不会转发给 GitHub，也不会进入缓存键。
+
+使用 `curl` 直接下载普通文件：
+
+```bash
+curl --fail --location --output file.zip \
+  'https://<domain>/github.com/owner/repo/releases/download/vX.Y.Z/file.zip'
+```
+
+查看上游响应头：
+
+```bash
+curl --head \
+  'https://<domain>/github.com/owner/repo/releases/latest/download/file.zip'
+```
+
+### 4. 大文件验证说明
+
+- 浏览器下载：直接使用首页的下载按钮，按弹窗完成 Turnstile 即可。
+- 命令行或自动化下载：未持有效通行证访问大于阈值（默认 50 MiB）或大小未知的文件，会收到 `403 captcha_required` 与 `X-Captcha-Required: 1`。需先通过 `POST /api/download-access` 完成 Turnstile 验证并携带返回的 `void_download_pass` Cookie。
+- 上游不返回 `Content-Length` 的源码归档（如 codeload 动态生成的分支归档）按未知大小处理，因此即使实际小于 50 MiB 也需要验证。
+- 受限 GitHub API 元数据不是文件下载，不需要 Turnstile。
+
+接口字段、错误码和请求示例见 [`docs/API.md`](./docs/API.md) 或站内 `/docs/`。
+
+### 5. 自部署与配置
+
+1. 执行 `npm install` 与 `npm run check`。
+2. 本地开发复制 `.dev.vars.example` 为 `.dev.vars`，生产环境使用 `wrangler secret put TURNSTILE_SECRET_KEY` 与 `wrangler secret put GITHUB_TOKEN`。
+3. 将 Turnstile Site Key 配置为构建环境变量 `VITE_TURNSTILE_SITE_KEY`。
+4. 执行 `npm run deploy` 部署到 Cloudflare Workers；仅验证打包时使用 `npm run deploy:dry`。
+
+详细环境变量、Turnstile 控制台配置和部署步骤见下方「快速开始」「部署」与「大文件人机验证」。
+
 ## 架构
 
 ```text
