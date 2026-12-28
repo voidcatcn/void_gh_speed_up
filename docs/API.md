@@ -1,6 +1,6 @@
 # void_gh_speed_up API 文档
 
-版本：`1.2.0`
+版本：`1.2.1`
 
 本文档描述公开 GitHub 下载镜像、大文件访问验证、链接解析、Release 解析和健康检查接口。机器可读的 JSON API 定义见 [`public/openapi.json`](../public/openapi.json)。
 
@@ -40,8 +40,8 @@ https://<domain>/api.github.com/repos/<owner>/<repo>/...
 例如：
 
 ```text
-https://<domain>/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.0/void-gh-speed-up-v1.2.0.zip
-https://<domain>/https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.0/void-gh-speed-up-v1.2.0.zip
+https://<domain>/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.1/void-gh-speed-up-v1.2.1.zip
+https://<domain>/https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.1/void-gh-speed-up-v1.2.1.zip
 ```
 
 `/https://...` 是带原始 HTTPS 前缀的兼容写法；首页生成的简洁规范地址仍为 `/github.com/...`。
@@ -265,7 +265,7 @@ HEAD /api/health
 {
   "ok": true,
   "service": "void-gh-speed-up",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "security": {
     "allowedHosts": [
       "github.com",
@@ -396,22 +396,22 @@ GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.
   "release": {
     "owner": "voidcatcn",
     "repo": "void_gh_speed_up",
-    "tag": "v1.2.0",
-    "name": "v1.2.0 · Secure GitHub Download Accelerator",
+    "tag": "v1.2.1",
+    "name": "v1.2.1 · Secure GitHub Download Accelerator",
     "publishedAt": "2026-11-28T06:54:24.000Z",
     "prerelease": false,
-    "htmlUrl": "https://github.com/voidcatcn/void_gh_speed_up/releases/tag/v1.2.0",
+    "htmlUrl": "https://github.com/voidcatcn/void_gh_speed_up/releases/tag/v1.2.1",
     "sourceArchivePaths": {
-      "zip": "/github.com/voidcatcn/void_gh_speed_up/archive/refs/tags/v1.2.0.zip",
-      "tarGz": "/github.com/voidcatcn/void_gh_speed_up/archive/refs/tags/v1.2.0.tar.gz"
+      "zip": "/github.com/voidcatcn/void_gh_speed_up/archive/refs/tags/v1.2.1.zip",
+      "tarGz": "/github.com/voidcatcn/void_gh_speed_up/archive/refs/tags/v1.2.1.tar.gz"
     },
     "assets": [
       {
-        "name": "void-gh-speed-up-v1.2.0.zip",
+        "name": "void-gh-speed-up-v1.2.1.zip",
         "size": 170195,
         "downloadCount": 0,
         "contentType": "application/zip",
-        "proxyPath": "/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.0/void-gh-speed-up-v1.2.0.zip"
+        "proxyPath": "/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.1/void-gh-speed-up-v1.2.1.zip"
       }
     ],
     "truncated": false
@@ -468,7 +468,7 @@ Accept: application/json
 
 ```json
 {
-  "url": "/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.0/void-gh-speed-up-v1.2.0.zip",
+  "url": "/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.1/void-gh-speed-up-v1.2.1.zip",
   "turnstileToken": "optional-turnstile-token"
 }
 ```
