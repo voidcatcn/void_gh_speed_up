@@ -37,6 +37,7 @@ export function useDownloadVerification() {
   const pending = ref<PendingVerifiedDownload | null>(null)
   const verifying = ref(false)
   const dialogError = ref('')
+  const accessError = ref('')
   const resetSignal = ref(0)
 
   function translatedError(code: string | undefined, fallbackKey: string): string {
@@ -63,13 +64,18 @@ export function useDownloadVerification() {
     return body
   }
 
-  async function beginDownload(proxyPath: string, fileName?: string): Promise<void> {
+  async function beginDownload(
+    proxyPath: string,
+    fileName?: string,
+    options: { notifyOnError?: boolean } = {},
+  ): Promise<void> {
     if (busyPath.value || verifying.value) {
       return
     }
 
     busyPath.value = proxyPath
     dialogError.value = ''
+    accessError.value = ''
 
     try {
       const access = await requestAccess(proxyPath)
@@ -88,7 +94,18 @@ export function useDownloadVerification() {
 
       window.location.assign(absoluteProxyUrl(proxyPath))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('errors.download_access_failed'))
+      const message =
+        error instanceof TypeError
+          ? t('errors.network')
+          : error instanceof Error
+            ? error.message
+            : t('errors.download_access_failed')
+
+      accessError.value = message
+
+      if (options.notifyOnError ?? true) {
+        toast.error(message)
+      }
     } finally {
       busyPath.value = ''
     }
@@ -129,6 +146,7 @@ export function useDownloadVerification() {
     dialogOpen.value = false
     pending.value = null
     dialogError.value = ''
+    accessError.value = ''
   }
 
   return {
@@ -137,6 +155,7 @@ export function useDownloadVerification() {
     pending,
     verifying,
     dialogError,
+    accessError,
     resetSignal,
     siteKey: turnstileSiteKey,
     beginDownload,

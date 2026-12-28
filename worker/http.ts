@@ -11,6 +11,9 @@ const COMMON_SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
 }
 
+const PAGE_CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+
 export interface CorsContext {
   allowed: boolean
   origin?: string
@@ -44,6 +47,12 @@ export function applyCommonSecurity(headers: Headers): void {
   for (const [name, value] of Object.entries(COMMON_SECURITY_HEADERS)) {
     headers.set(name, value)
   }
+}
+
+export function applyPageSecurity(headers: Headers): void {
+  applyCommonSecurity(headers)
+  headers.set('Content-Security-Policy', PAGE_CONTENT_SECURITY_POLICY)
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin')
 }
 
 export function withRequestId(headers: Headers, requestId: string): Headers {

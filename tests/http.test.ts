@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Env } from '../worker/env'
 import {
   applyCors,
+  applyPageSecurity,
   corsPreflightResponse,
   etagMatches,
   parseContentLength,
@@ -79,5 +80,15 @@ describe('resolveCors', () => {
     const headers = new Headers()
     applyCors(headers, { allowed: true, origin: 'https://app.example' })
     expect(headers.get('Access-Control-Expose-Headers')).toContain('X-Captcha-Required')
+  })
+
+  it('sets a Turnstile-compatible CSP for the direct verification page', () => {
+    const headers = new Headers()
+    applyPageSecurity(headers)
+
+    expect(headers.get('Content-Security-Policy')).toContain("script-src 'self' https://challenges.cloudflare.com")
+    expect(headers.get('Content-Security-Policy')).toContain('frame-src https://challenges.cloudflare.com')
+    expect(headers.get('X-Frame-Options')).toBe('DENY')
+    expect(headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin')
   })
 })

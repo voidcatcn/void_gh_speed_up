@@ -14,7 +14,7 @@ afterEach(() => {
 
 function makeRequest(
   path = '/github.com/acme/repo/releases/download/v1.0.0/large.zip',
-  options: { cookie?: string; method?: string; range?: string } = {},
+  options: { cookie?: string; method?: string; range?: string; headers?: Record<string, string> } = {},
 ): Request {
   const headers = new Headers({ 'CF-Connecting-IP': '203.0.113.9' })
 
@@ -23,6 +23,9 @@ function makeRequest(
   }
   if (options.range) {
     headers.set('Range', options.range)
+  }
+  for (const [name, value] of Object.entries(options.headers ?? {})) {
+    headers.set(name, value)
   }
 
   return new Request(`https://proxy.example${path}`, {
@@ -244,5 +247,151 @@ describe('handleDownload CAPTCHA enforcement', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'GET' })
     await drain()
+  })
+
+  it('serves the verification app at the original file URL for browser navigation', async () => {
+    const upstreamFetch = vi.fn(async () =>
+      new Response(null, { status: 200, headers: { 'Content-Length': String(LARGE_SIZE) } }),
+    )
+    vi.stubGlobal('fetch', upstreamFetch)
+    stubCache(undefined)
+    const assetsFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : input.toString()
+      expect(url).toBe('https://proxy.example/')
+
+      return new Response('<!doctype html><html><body><div id="app"></div></body></html>', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html',
+          'Content-Encoding': 'gzip',
+          'Content-Length': '999',
+          'Content-Security-Policy': "default-src 'none'",
+          ETag: '"old"',
+          'Set-Cookie': 'old=1',
+        },
+      })
+    })
+    const env = { ASSETS: { fetch: assetsFetch }, TURNSTILE_SECRET_KEY: SECRET } as unknown as Env
+    const { ctx } = createContext()
+
+    const response = await handleDownload(
+      makeRequest(undefined, {
+        headers: {
+          Accept: 'text/html,application/xhtml+xml',
+          'Sec-Fetch-Dest': 'document',
+          'Sec-Fetch-Mode': 'navigate',
+        },
+      }),
+      env,
+      ctx,
+      'req-navigation',
+      cors,
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('CDN-Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store')
+    expect(response.headers.get('X-Captcha-Required')).toBe('1')
+    expect(response.headers.get('Content-Encoding')).toBeNull()
+    expect(response.headers.get('Content-Length')).toBeNull()
+    expect(response.headers.get('ETag')).toBeNull()
+    expect(response.headers.get('Set-Cookie')).toBeNull()
+    expect(response.headers.get('Content-Security-Policy')).toContain('https://challenges.cloudflare.com')
+    expect(response.headers.get('Content-Security-Policy')).not.toContain("default-src 'none'")
+    expect(await response.text()).toContain('id="app"')
+    expect(upstreamFetch).toHaveBeenCalledTimes(1)
+    expect(assetsFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('serves the verification app for repeated browser navigation even when cached', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { put } = stubCache(
+      new Response('cached-large', {
+        status: 200,
+        headers: { 'Content-Length': String(LARGE_SIZE) },
+      }),
+    )
+    const assetsFetch = vi.fn(async () => new Response('<div id="app"></div>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' },
+    }))
+    const env = { ASSETS: { fetch: assetsFetch }, TURNSTILE_SECRET_KEY: SECRET } as unknown as Env
+    const { ctx } = createContext()
+
+    const response = await handleDownload(
+      makeRequest(undefined, { headers: { Accept: 'text/html' } }),
+      env,
+      ctx,
+      'req-navigation-cache',
+      cors,
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+    expect(await response.text()).toContain('id="app"')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('keeps Range and iframe requests on the JSON 403 path', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(null, { status: 200, headers: { 'Content-Length': String(LARGE_SIZE) } }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(undefined)
+    const assetsFetch = vi.fn()
+    const env = { ASSETS: { fetch: assetsFetch }, TURNSTILE_SECRET_KEY: SECRET } as unknown as Env
+    const { ctx } = createContext()
+
+    const rangeResponse = await handleDownload(
+      makeRequest(undefined, {
+        range: 'bytes=0-99',
+        headers: { Accept: 'text/html', 'Sec-Fetch-Dest': 'document' },
+      }),
+      env,
+      ctx,
+      'req-range-navigation',
+      cors,
+    )
+    expect(rangeResponse.status).toBe(403)
+    expect(await errorCode(rangeResponse)).toBe('captcha_required')
+
+    const iframeResponse = await handleDownload(
+      makeRequest(undefined, {
+        headers: { Accept: 'text/html', 'Sec-Fetch-Dest': 'iframe' },
+      }),
+      env,
+      ctx,
+      'req-iframe',
+      cors,
+    )
+    expect(iframeResponse.status).toBe(403)
+    expect(await errorCode(iframeResponse)).toBe('captcha_required')
+    expect(assetsFetch).not.toHaveBeenCalled()
+  })
+
+  it('falls back to JSON 403 when the verification app cannot be loaded', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(null, { status: 200, headers: { 'Content-Length': String(LARGE_SIZE) } }),
+    ))
+    stubCache(undefined)
+    const assetsFetch = vi.fn(async () => new Response('missing', { status: 500 }))
+    const env = { ASSETS: { fetch: assetsFetch }, TURNSTILE_SECRET_KEY: SECRET } as unknown as Env
+    const { ctx } = createContext()
+
+    const response = await handleDownload(
+      makeRequest(undefined, { headers: { Accept: 'text/html', 'Sec-Fetch-Dest': 'document' } }),
+      env,
+      ctx,
+      'req-page-failure',
+      cors,
+    )
+
+    expect(response.status).toBe(403)
+    expect(await errorCode(response)).toBe('captcha_required')
+    expect(response.headers.get('X-Captcha-Required')).toBe('1')
   })
 })

@@ -931,6 +931,7 @@
     "requiredHeader": {
       "$ref": "#/components/headers/XCaptchaRequired"
     },
+    "browserNavigation": "Document GET navigations at a gated file URL receive the verification SPA at the same URL with HTTP 200, text/html, Cache-Control: no-store, and X-Captcha-Required: 1. API, curl, HEAD, Range, and iframe requests receive 403 captcha_required JSON.",
     "description": "Non-API downloads larger than thresholdBytes or with unknown Content-Length require a Cloudflare Turnstile-issued pass. Missing passes return 403 captcha_required with X-Captcha-Required: 1."
   }
 }

@@ -98,7 +98,7 @@ curl --head \
 
 ### 4. 大文件验证说明
 
-- 浏览器下载：直接使用首页的下载按钮，按弹窗完成 Turnstile 即可。
+- 浏览器下载：使用首页下载按钮，或直接在地址栏打开大文件加速 URL；后者会在原文件 URL 展示 Turnstile 验证页，验证通过后自动开始下载，不会显示原始 403 JSON。
 - 命令行或自动化下载：未持有效通行证访问大于阈值（默认 50 MiB）或大小未知的文件，会收到 `403 captcha_required` 与 `X-Captcha-Required: 1`。需先通过 `POST /api/download-access` 完成 Turnstile 验证并携带返回的 `void_download_pass` Cookie。
 - 上游不返回 `Content-Length` 的源码归档（如 codeload 动态生成的分支归档）按未知大小处理，因此即使实际小于 50 MiB 也需要验证。
 - 受限 GitHub API 元数据不是文件下载，不需要 Turnstile。
@@ -131,7 +131,7 @@ Strict allowlist + redirect validation + rate limit
 GitHub / codeload / release-assets
 ```
 
-大文件验证使用独立轻量入口：浏览器点击下载后先请求 `POST /api/download-access`，Worker 通过 HEAD 探测上游长度；大于 `CAPTCHA_THRESHOLD_BYTES`（默认 50 MiB）或长度未知时打开 Turnstile，验证通过后签发 HMAC 签名 Cookie。直接访问下载地址、命中 Cache API、发送 HEAD 或 Range 请求都无法绕过该检查。
+大文件验证使用独立轻量入口：浏览器点击下载后先请求 `POST /api/download-access`，Worker 通过 HEAD 探测上游长度；大于 `CAPTCHA_THRESHOLD_BYTES`（默认 50 MiB）或长度未知时打开 Turnstile，验证通过后签发 HMAC 签名 Cookie。直接访问文件 URL 时，Worker 会在原地址返回验证页面；命中 Cache API、发送 HEAD 或 Range 请求都无法绕过该检查。
 
 ### 计费边界
 

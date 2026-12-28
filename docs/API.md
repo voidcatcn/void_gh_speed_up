@@ -155,6 +155,17 @@ Cache-Control: no-store
 
 该检查覆盖缓存命中、`HEAD`、单段 `Range` 和旧 `/gh/...` 兼容入口。Cache API 命中时会校验缓存响应的 `Content-Length`；缺失或超阈值时同样拒绝。
 
+如果客户端是浏览器文档导航（例如直接在地址栏打开文件加速 URL，请求带有 `Sec-Fetch-Dest: document` 或 `Accept: text/html`），Worker 不会返回原始 JSON，而是在**原文件 URL** 返回站点验证页：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Cache-Control: no-store
+X-Captcha-Required: 1
+```
+
+验证页内嵌与首页一致的 Cloudflare Turnstile 界面，验证通过并签发通行证后会自动继续下载文件。`curl`、API 客户端、`HEAD`、`Range` 请求以及 iframe 等非文档导航仍返回 `403 captcha_required` JSON。
+
 ### Range 与断点续传
 
 仅支持单段字节 Range：

@@ -17,10 +17,12 @@ const props = withDefaults(
     verifying: boolean
     error: string
     resetSignal: number
+    closeLabel?: string
   }>(),
   {
     fileName: '',
     size: null,
+    closeLabel: '',
   },
 )
 
@@ -71,7 +73,7 @@ function handleVerified(token: string): void {
               type="button"
               class="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:bg-white/[0.06] hover:text-foreground disabled:opacity-40"
               :disabled="verifying"
-              :aria-label="t('verification.cancel')"
+              :aria-label="closeLabel || t('verification.cancel')"
               @click="emit('close')"
             >
               <X class="size-4" />
@@ -124,7 +126,7 @@ function handleVerified(token: string): void {
                 HttpOnly · 15 min
               </span>
               <Button variant="ghost" size="sm" :disabled="verifying" @click="emit('close')">
-                {{ t('verification.cancel') }}
+                {{ closeLabel || t('verification.cancel') }}
               </Button>
             </div>
           </div>

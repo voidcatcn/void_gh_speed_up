@@ -15,6 +15,7 @@ import {
   apiError,
   applyCommonSecurity,
   applyCors,
+  applyPageSecurity,
   type CorsContext,
   corsPreflightResponse,
   etagMatches,
@@ -635,6 +636,88 @@ async function buildSegmentedResponse(
   return response
 }
 
+function isDocumentNavigation(request: Request): boolean {
+  if (request.method !== 'GET' || request.headers.has('Range')) {
+    return false
+  }
+
+  const destination = request.headers.get('Sec-Fetch-Dest')?.trim().toLowerCase()
+
+  if (destination) {
+    return destination === 'document'
+  }
+
+  const mode = request.headers.get('Sec-Fetch-Mode')?.trim().toLowerCase()
+
+  if (mode) {
+    return mode === 'navigate'
+  }
+
+  return request.headers.get('Accept')?.toLowerCase().includes('text/html') ?? false
+}
+
+async function captchaRequiredResponse(request: Request, env: Env, requestId: string): Promise<Response> {
+  if (isDocumentNavigation(request)) {
+    try {
+      const pageUrl = new URL('/', request.url)
+      const page = await env.ASSETS.fetch(
+        new Request(pageUrl.href, {
+          method: 'GET',
+          headers: { Accept: 'text/html' },
+        }),
+      )
+
+      if (page.ok && page.body) {
+        const headers = new Headers(page.headers)
+
+        for (const name of [
+          'Content-Encoding',
+          'Content-Length',
+          'Content-Disposition',
+          'Content-Range',
+          'Accept-Ranges',
+          'ETag',
+          'Last-Modified',
+          'Set-Cookie',
+          'CF-Cache-Status',
+          'Vary',
+        ]) {
+          headers.delete(name)
+        }
+
+        headers.set('Content-Type', 'text/html; charset=utf-8')
+        headers.set('Cache-Control', 'no-store')
+        headers.set('CDN-Cache-Control', 'no-store')
+        headers.set('Cloudflare-CDN-Cache-Control', 'no-store')
+        headers.set('X-GH-Proxy-Cache', 'BYPASS')
+        headers.set('X-Captcha-Required', '1')
+        applyPageSecurity(headers)
+        withRequestId(headers, requestId)
+
+        return new Response(page.body, { status: 200, headers })
+      }
+
+      await page.body?.cancel()
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          requestId,
+          code: 'verification_page_failed',
+          error: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
+    }
+  }
+
+  throw new DownloadError(
+    403,
+    'captcha_required',
+    '下载此文件前需要完成 Cloudflare 验证。',
+    { 'X-Captcha-Required': '1' },
+  )
+}
+
 export async function handleDownload(
   request: Request,
   env: Env,
@@ -675,12 +758,7 @@ export async function handleDownload(
           (cachedSize === null || cachedSize > config.captchaThresholdBytes)
         ) {
           void cached.body?.cancel()
-          throw new DownloadError(
-            403,
-            'captcha_required',
-            '下载此文件前需要完成 Cloudflare 验证。',
-            { 'X-Captcha-Required': '1' },
-          )
+          return await captchaRequiredResponse(request, env, requestId)
         }
 
         return cachedResponse(cached, request, source, cors, requestId)
@@ -696,12 +774,7 @@ export async function handleDownload(
       !captchaVerified &&
       (!probe || probe.size > config.captchaThresholdBytes)
     ) {
-      throw new DownloadError(
-        403,
-        'captcha_required',
-        '下载此文件前需要完成 Cloudflare 验证。',
-        { 'X-Captcha-Required': '1' },
-      )
+      return await captchaRequiredResponse(request, env, requestId)
     }
 
     if (probe) {
