@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDownloadPassCookie } from '../worker/access'
+import { createDownloadPassCookie, createSignedDownloadPath } from '../worker/access'
 import { handleDownload } from '../worker/download'
 import type { Env } from '../worker/env'
 
@@ -117,6 +117,101 @@ describe('handleDownload CAPTCHA enforcement', () => {
     expect(await response.text()).toBe('large-body')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     await drain()
+  })
+
+  it('redirects browser navigation with a valid pass to a signed URL for extension handoff', async () => {
+    const { pair } = await issuePassCookie()
+    const firstFetch = vi.fn()
+    vi.stubGlobal('fetch', firstFetch)
+    stubCache(undefined)
+    const { ctx, drain } = createContext()
+
+    const redirect = await handleDownload(
+      makeRequest(undefined, {
+        cookie: pair,
+        headers: { Accept: 'text/html', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate' },
+      }),
+      baseEnv,
+      ctx,
+      'req-pass-redirect',
+      cors,
+    )
+
+    expect(redirect.status).toBe(302)
+    expect(redirect.headers.get('Cache-Control')).toBe('no-store')
+    const location = redirect.headers.get('Location')
+    expect(location).toMatch(/^\/__download\/\d+\.[a-f0-9]{64}\/github\.com\/acme\/repo\/releases\/download\/v1\.0\.0\/large\.zip$/)
+    expect(firstFetch).not.toHaveBeenCalled()
+
+    const downloaderFetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      expect(init?.method).toBe('GET')
+      return new Response('large-body', {
+        status: 200,
+        headers: { 'Content-Length': String(LARGE_SIZE), 'Content-Type': 'application/octet-stream' },
+      })
+    })
+    vi.stubGlobal('fetch', downloaderFetch)
+    stubCache(undefined)
+
+    const downloaded = await handleDownload(
+      new Request(`https://proxy.example${location}`, {
+        headers: { Accept: '*/*', 'CF-Connecting-IP': '203.0.113.9' },
+      }),
+      baseEnv,
+      ctx,
+      'req-extension-download',
+      cors,
+    )
+
+    expect(downloaded.status).toBe(200)
+    expect(await downloaded.text()).toBe('large-body')
+    expect(downloaderFetch).toHaveBeenCalledTimes(1)
+    await drain()
+  })
+
+  it('rejects tampered signed URLs and redirects browser navigation to the canonical path', async () => {
+    const proxyPath = '/github.com/acme/repo/releases/download/v1.0.0/large.zip'
+    const signed = (await createSignedDownloadPath(
+      new Request('https://proxy.example/api/download-access', {
+        headers: { 'CF-Connecting-IP': '203.0.113.9' },
+      }),
+      baseEnv,
+      proxyPath,
+    ))!
+    const tampered = signed.replace('/large.zip', '/other.zip')
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    stubCache(undefined)
+    const { ctx } = createContext()
+
+    const curlResponse = await handleDownload(
+      new Request(`https://proxy.example${tampered}`, {
+        headers: { Accept: '*/*', 'CF-Connecting-IP': '203.0.113.9' },
+      }),
+      baseEnv,
+      ctx,
+      'req-tampered-curl',
+      cors,
+    )
+    expect(curlResponse.status).toBe(403)
+    expect(await errorCode(curlResponse)).toBe('captcha_required')
+
+    const browserResponse = await handleDownload(
+      new Request(`https://proxy.example${tampered}`, {
+        headers: {
+          Accept: 'text/html',
+          'Sec-Fetch-Dest': 'document',
+          'CF-Connecting-IP': '203.0.113.9',
+        },
+      }),
+      baseEnv,
+      ctx,
+      'req-tampered-browser',
+      cors,
+    )
+    expect(browserResponse.status).toBe(302)
+    expect(browserResponse.headers.get('Location')).toBe('/github.com/acme/repo/releases/download/v1.0.0/other.zip')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('allows a small uncached file without CAPTCHA', async () => {

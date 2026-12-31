@@ -10,6 +10,7 @@ interface DownloadAccessSuccess {
   verified: boolean
   captchaConfigured: boolean
   thresholdBytes: number
+  downloadPath: string | null
 }
 
 interface DownloadAccessError {
@@ -29,6 +30,10 @@ export interface PendingVerifiedDownload {
 }
 
 const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? ''
+
+function safeDownloadPath(path: string | null | undefined, fallback: string): string {
+  return path && path.startsWith('/') && !path.startsWith('//') ? path : fallback
+}
 
 export function useDownloadVerification() {
   const { t, te } = useI18n()
@@ -92,7 +97,7 @@ export function useDownloadVerification() {
         return
       }
 
-      window.location.assign(absoluteProxyUrl(proxyPath))
+      window.location.assign(absoluteProxyUrl(safeDownloadPath(access.downloadPath, proxyPath)))
     } catch (error) {
       const message =
         error instanceof TypeError
@@ -126,7 +131,7 @@ export function useDownloadVerification() {
         throw new Error(t('verification.failed'))
       }
 
-      const target = absoluteProxyUrl(pending.value.proxyPath)
+      const target = absoluteProxyUrl(safeDownloadPath(access.downloadPath, pending.value.proxyPath))
       pending.value = null
       dialogOpen.value = false
       window.location.assign(target)

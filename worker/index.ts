@@ -9,7 +9,7 @@ import {
   parseMirrorPath,
 } from '../shared/github-source'
 import type { ResolveResponse } from '../shared/types'
-import { handleDownloadAccess } from './access'
+import { handleDownloadAccess, SIGNED_DOWNLOAD_PREFIX } from './access'
 import { handleDownload } from './download'
 import { getRuntimeConfig, type Env, type RateLimiterBinding } from './env'
 import {
@@ -147,6 +147,7 @@ export default {
     const isDownloadPath =
       url.pathname === '/gh' ||
       url.pathname.startsWith('/gh/') ||
+      url.pathname.startsWith(SIGNED_DOWNLOAD_PREFIX) ||
       parseMirrorPath(url.pathname) !== null ||
       parseHttpsPrefixedPath(url.pathname) !== null
     const isApiPath = url.pathname.startsWith('/api/')

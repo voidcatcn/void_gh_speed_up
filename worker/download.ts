@@ -1,4 +1,5 @@
 import {
+  buildProxyPath,
   buildCacheControl,
   buildCdnCacheControl,
   GitHubSourceError,
@@ -7,7 +8,13 @@ import {
   parseMirrorPath,
 } from '../shared/github-source'
 import type { ResolvedSource } from '../shared/types'
-import { hasValidDownloadPass } from './access'
+import {
+  createSignedDownloadPath,
+  getDownloadPassExpiry,
+  parseSignedDownloadPath,
+  SIGNED_DOWNLOAD_PREFIX,
+  verifySignedDownloadPath,
+} from './access'
 import { matchCache, putCache, sourceCacheKey } from './cache'
 import { probeUpstream, type UpstreamProbe } from './download-probe'
 import { getRuntimeConfig, type Env } from './env'
@@ -718,6 +725,20 @@ async function captchaRequiredResponse(request: Request, env: Env, requestId: st
   )
 }
 
+function redirectResponse(location: string, requestId: string): Response {
+  const headers = new Headers({
+    Location: location,
+    'Cache-Control': 'no-store',
+    'CDN-Cache-Control': 'no-store',
+    'Cloudflare-CDN-Cache-Control': 'no-store',
+    'X-GH-Proxy-Cache': 'BYPASS',
+  })
+
+  applyCommonSecurity(headers)
+  withRequestId(headers, requestId)
+  return new Response(null, { status: 302, headers })
+}
+
 export async function handleDownload(
   request: Request,
   env: Env,
@@ -734,17 +755,59 @@ export async function handleDownload(
   }
 
   try {
-    const input = requestSourceUrl(request)
-    const source = normalizeGitHubInput(input)
+    const requestUrl = new URL(request.url)
+    let source: ResolvedSource
+    let captchaVerified: boolean
 
-    if (!source.proxyable) {
-      throw new DownloadError(400, 'not_a_download', '此链接不是可直接下载的文件，请使用 Release 解析。')
+    if (requestUrl.pathname.startsWith(SIGNED_DOWNLOAD_PREFIX)) {
+      const signed = await verifySignedDownloadPath(request, env, requestUrl.pathname)
+
+      if (!signed) {
+        const route = parseSignedDownloadPath(requestUrl.pathname)
+
+        if (route && isDocumentNavigation(request)) {
+          return redirectResponse(route.proxyPath, requestId)
+        }
+
+        throw new DownloadError(
+          403,
+          'captcha_required',
+          '下载验证已失效，请重新完成 Cloudflare 验证。',
+          { 'X-Captcha-Required': '1' },
+        )
+      }
+
+      source = signed.source
+      captchaVerified = true
+    } else {
+      const input = requestSourceUrl(request)
+      source = normalizeGitHubInput(input)
+
+      if (!source.proxyable) {
+        throw new DownloadError(400, 'not_a_download', '此链接不是可直接下载的文件，请使用 Release 解析。')
+      }
+
+      const passExpiry = source.kind === 'api' ? null : await getDownloadPassExpiry(request, env)
+
+      if (source.kind !== 'api' && passExpiry !== null && isDocumentNavigation(request)) {
+        const signedPath = await createSignedDownloadPath(
+          request,
+          env,
+          buildProxyPath(source.inputUrl),
+          passExpiry,
+        )
+
+        if (signedPath) {
+          return redirectResponse(signedPath, requestId)
+        }
+      }
+
+      captchaVerified = source.kind === 'api' || passExpiry !== null
     }
 
     const range = request.method === 'GET' ? parseRangeHeader(request.headers.get('Range')) : null
     const cacheKey = await sourceCacheKey(request, source)
     const config = getRuntimeConfig(env)
-    const captchaVerified = source.kind === 'api' ? true : await hasValidDownloadPass(request, env)
 
     if (!range) {
       const cached = await matchCache(cacheKey)

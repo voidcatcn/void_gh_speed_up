@@ -99,6 +99,7 @@ curl --head \
 ### 4. 大文件验证说明
 
 - 浏览器下载：使用首页下载按钮，或直接在地址栏打开大文件加速 URL；后者会在原文件 URL 展示 Turnstile 验证页，验证通过后自动开始下载，不会显示原始 403 JSON。
+- 第三方下载器扩展：验证通过后前端会使用 `/api/download-access` 返回的 `downloadPath` 签名地址，扩展接管下载后无需读取浏览器 Cookie 也能完成下载；签名路径绑定客户端公网出口 IP、随 15 分钟通行证过期且不携带查询参数。本地桌面下载器通常与浏览器同 IP 可直接使用，远程 NAS/云端下载器因 IP 不同会被拒绝；扩展若在验证完成前直接抓取原始规范 URL，也仍会被拒绝。
 - 命令行或自动化下载：未持有效通行证访问大于阈值（默认 50 MiB）或大小未知的文件，会收到 `403 captcha_required` 与 `X-Captcha-Required: 1`。需先通过 `POST /api/download-access` 完成 Turnstile 验证并携带返回的 `void_download_pass` Cookie。
 - 上游不返回 `Content-Length` 的源码归档（如 codeload 动态生成的分支归档）按未知大小处理，因此即使实际小于 50 MiB 也需要验证。
 - 受限 GitHub API 元数据不是文件下载，不需要 Turnstile。
@@ -221,7 +222,7 @@ RANGE_MODE=range
 3. Worker 调用 Cloudflare `siteverify`，校验 `success`、`action=download`，并在返回 `hostname` 时校验其与当前域名一致。
 4. 验证成功后签发 `void_download_pass` Cookie：HMAC-SHA256 签名、15 分钟有效、绑定 `CF-Connecting-IP`、`HttpOnly`、`SameSite=Lax`，HTTPS 下带 `Secure`。
 
-无有效通行证访问大文件或未知大小文件时，下载接口返回 `403 captcha_required` 与 `X-Captcha-Required: 1`。Cache API 命中、`HEAD`、单段 `Range` 和旧 `/gh/...` 入口都执行同一检查，不能借缓存绕过。通行证 15 分钟内对同一 IP 生效，因此同一用户连续下载多个大文件无需重复验证。
+无有效通行证访问大文件或未知大小文件时，下载接口返回 `403 captcha_required` 与 `X-Captcha-Required: 1`。Cache API 命中、`HEAD`、单段 `Range` 和旧 `/gh/...` 入口都执行同一检查，不能借缓存绕过。通行证 15 分钟内对同一 IP 生效，因此同一用户连续下载多个大文件无需重复验证。验证通过后 `/api/download-access` 会返回 `/__download/<expires>.<hmac>/...` 形式的短期签名路径，供第三方下载器扩展在无浏览器 Cookie 时继续下载。
 
 ### Turnstile 配置
 

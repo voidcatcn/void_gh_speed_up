@@ -1,4 +1,5 @@
 import {
+  buildProxyPath,
   GitHubSourceError,
   normalizeGitHubInput,
   parseHttpsPrefixedPath,
@@ -22,6 +23,7 @@ const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/sit
 const TURNSTILE_TIMEOUT_MS = 8_000
 const PASS_COOKIE_NAME = 'void_download_pass'
 export const DOWNLOAD_PASS_TTL_SECONDS = 15 * 60
+export const SIGNED_DOWNLOAD_PREFIX = '/__download/'
 
 class AccessError extends Error {
   readonly status: number
@@ -72,6 +74,14 @@ function passPayload(expiresAt: number, ip: string) {
   return new TextEncoder().encode(`void-download-pass:v1:${expiresAt}:${ip}`)
 }
 
+function signedDownloadPayload(expiresAt: number, ip: string, proxyPath: string) {
+  return new TextEncoder().encode(`void-download-url:v1:${expiresAt}:${ip}:${proxyPath}`)
+}
+
+function validExpiry(expiresAt: number, now: number): boolean {
+  return Number.isSafeInteger(expiresAt) && expiresAt > now && expiresAt <= now + DOWNLOAD_PASS_TTL_SECONDS + 60
+}
+
 async function importPassKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     'raw',
@@ -100,12 +110,15 @@ function readCookie(request: Request, name: string): string | null {
   return null
 }
 
-export async function createDownloadPassCookie(request: Request, env: Env): Promise<string | null> {
+export async function createDownloadPassCookie(
+  request: Request,
+  env: Env,
+  expiresAt = Math.floor(Date.now() / 1000) + DOWNLOAD_PASS_TTL_SECONDS,
+): Promise<string | null> {
   if (!env.TURNSTILE_SECRET_KEY) {
     return null
   }
 
-  const expiresAt = Math.floor(Date.now() / 1000) + DOWNLOAD_PASS_TTL_SECONDS
   const key = await importPassKey(env.TURNSTILE_SECRET_KEY, 'sign')
   const signature = await crypto.subtle.sign('HMAC', key, passPayload(expiresAt, clientIp(request)))
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : ''
@@ -113,31 +126,162 @@ export async function createDownloadPassCookie(request: Request, env: Env): Prom
   return `${PASS_COOKIE_NAME}=${expiresAt}.${bytesToHex(signature)}; Path=/; Max-Age=${DOWNLOAD_PASS_TTL_SECONDS}; HttpOnly; SameSite=Lax${secure}`
 }
 
-export async function hasValidDownloadPass(request: Request, env: Env): Promise<boolean> {
+export async function getDownloadPassExpiry(request: Request, env: Env): Promise<number | null> {
   if (!env.TURNSTILE_SECRET_KEY) {
-    return false
+    return null
   }
 
   const cookie = readCookie(request, PASS_COOKIE_NAME)
   const match = cookie ? /^(\d{1,12})\.([a-f0-9]{64})$/i.exec(cookie) : null
 
   if (!match) {
-    return false
+    return null
   }
 
   const expiresAt = Number.parseInt(match[1]!, 10)
   const signature = hexToBytes(match[2]!)
   const now = Math.floor(Date.now() / 1000)
 
-  if (!signature || !Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + DOWNLOAD_PASS_TTL_SECONDS + 60) {
-    return false
+  if (!signature || !validExpiry(expiresAt, now)) {
+    return null
   }
 
   try {
     const key = await importPassKey(env.TURNSTILE_SECRET_KEY, 'verify')
-    return await crypto.subtle.verify('HMAC', key, signature, passPayload(expiresAt, clientIp(request)))
+    const valid = await crypto.subtle.verify('HMAC', key, signature, passPayload(expiresAt, clientIp(request)))
+    return valid ? expiresAt : null
   } catch {
-    return false
+    return null
+  }
+}
+
+export async function hasValidDownloadPass(request: Request, env: Env): Promise<boolean> {
+  return (await getDownloadPassExpiry(request, env)) !== null
+}
+
+export interface SignedDownloadRoute {
+  token: string
+  proxyPath: string
+}
+
+export function parseSignedDownloadPath(pathname: string): SignedDownloadRoute | null {
+  if (!pathname.startsWith(SIGNED_DOWNLOAD_PREFIX)) {
+    return null
+  }
+
+  const rest = pathname.slice(SIGNED_DOWNLOAD_PREFIX.length)
+  const separator = rest.indexOf('/')
+
+  if (separator <= 0) {
+    return null
+  }
+
+  const token = rest.slice(0, separator)
+  const proxyPath = rest.slice(separator)
+
+  return parseMirrorPath(proxyPath) ? { token, proxyPath } : null
+}
+
+export async function createSignedDownloadPath(
+  request: Request,
+  env: Env,
+  proxyPath: string,
+  expiresAt = Math.floor(Date.now() / 1000) + DOWNLOAD_PASS_TTL_SECONDS,
+): Promise<string | null> {
+  if (!env.TURNSTILE_SECRET_KEY || !proxyPath.startsWith('/') || proxyPath.startsWith('//')) {
+    return null
+  }
+
+  if (proxyPath.includes('?') || proxyPath.includes('#')) {
+    return null
+  }
+
+  const target = parseMirrorPath(proxyPath)
+
+  if (!target) {
+    return null
+  }
+
+  try {
+    const source = normalizeGitHubInput(target)
+
+    if (!source.proxyable || buildProxyPath(source.inputUrl) !== proxyPath) {
+      return null
+    }
+  } catch {
+    return null
+  }
+
+  if (!validExpiry(expiresAt, Math.floor(Date.now() / 1000))) {
+    return null
+  }
+
+  const key = await importPassKey(env.TURNSTILE_SECRET_KEY, 'sign')
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    signedDownloadPayload(expiresAt, clientIp(request), proxyPath),
+  )
+
+  return `${SIGNED_DOWNLOAD_PREFIX}${expiresAt}.${bytesToHex(signature)}${proxyPath}`
+}
+
+export async function verifySignedDownloadPath(
+  request: Request,
+  env: Env,
+  pathname: string,
+): Promise<{ source: ResolvedSource; proxyPath: string } | null> {
+  if (!env.TURNSTILE_SECRET_KEY) {
+    return null
+  }
+
+  const route = parseSignedDownloadPath(pathname)
+
+  if (!route) {
+    return null
+  }
+
+  const match = /^(\d{1,12})\.([a-f0-9]{64})$/i.exec(route.token)
+
+  if (!match) {
+    return null
+  }
+
+  const expiresAt = Number.parseInt(match[1]!, 10)
+  const signature = hexToBytes(match[2]!)
+
+  if (!signature || !validExpiry(expiresAt, Math.floor(Date.now() / 1000))) {
+    return null
+  }
+
+  try {
+    const key = await importPassKey(env.TURNSTILE_SECRET_KEY, 'verify')
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      signature,
+      signedDownloadPayload(expiresAt, clientIp(request), route.proxyPath),
+    )
+
+    if (!valid) {
+      return null
+    }
+
+    const target = parseMirrorPath(route.proxyPath)
+
+    if (!target) {
+      return null
+    }
+
+    const source = normalizeGitHubInput(target)
+
+    if (!source.proxyable || buildProxyPath(source.inputUrl) !== route.proxyPath) {
+      return null
+    }
+
+    return { source, proxyPath: route.proxyPath }
+  } catch {
+    return null
   }
 }
 
@@ -310,6 +454,7 @@ export async function handleDownloadAccess(
     const source = parseAccessSource(input.input)
     const thresholdBytes = getRuntimeConfig(env).captchaThresholdBytes
     const captchaConfigured = Boolean(env.TURNSTILE_SECRET_KEY)
+    const canonicalPath = buildProxyPath(source.inputUrl)
 
     if (source.kind === 'api') {
       return jsonResponse(
@@ -320,6 +465,7 @@ export async function handleDownloadAccess(
           verified: false,
           captchaConfigured,
           thresholdBytes,
+          downloadPath: canonicalPath,
         },
         { requestId, cors },
       )
@@ -328,7 +474,9 @@ export async function handleDownloadAccess(
     const probe = await probeUpstream(source)
     const size = probe?.size ?? null
     const captchaRequired = size === null || size > thresholdBytes
-    let verified = captchaRequired ? await hasValidDownloadPass(request, env) : false
+    let passExpiry = captchaRequired ? await getDownloadPassExpiry(request, env) : null
+    let verified = passExpiry !== null
+    let downloadPath: string | null = captchaRequired ? null : canonicalPath
     let setCookie: string | undefined
 
     if (captchaRequired && !verified && input.turnstileToken) {
@@ -340,13 +488,19 @@ export async function handleDownloadAccess(
         throw new AccessError(403, 'captcha_failed', 'Cloudflare 验证失败，请重试。')
       }
 
-      setCookie = (await createDownloadPassCookie(request, env)) ?? undefined
+      const expiresAt = Math.floor(Date.now() / 1000) + DOWNLOAD_PASS_TTL_SECONDS
+      setCookie = (await createDownloadPassCookie(request, env, expiresAt)) ?? undefined
 
       if (!setCookie) {
         throw new AccessError(503, 'captcha_not_configured', 'Cloudflare Turnstile 尚未配置。')
       }
 
+      passExpiry = expiresAt
       verified = true
+    }
+
+    if (captchaRequired && verified && passExpiry !== null) {
+      downloadPath = await createSignedDownloadPath(request, env, canonicalPath, passExpiry)
     }
 
     return jsonResponse(
@@ -357,6 +511,7 @@ export async function handleDownloadAccess(
         verified,
         captchaConfigured,
         thresholdBytes,
+        downloadPath,
       },
       {
         requestId,

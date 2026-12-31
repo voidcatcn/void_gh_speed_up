@@ -14,6 +14,7 @@
       "/api/*",
       "/gh",
       "/gh/*",
+      "/__download/*",
       "/github.com",
       "/github.com/*",
       "/https://*",

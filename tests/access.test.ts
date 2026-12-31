@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDownloadPassCookie,
+  createSignedDownloadPath,
   DOWNLOAD_PASS_TTL_SECONDS,
   handleDownloadAccess,
   hasValidDownloadPass,
+  parseSignedDownloadPath,
+  verifySignedDownloadPath,
 } from '../worker/access'
 import type { Env } from '../worker/env'
 
@@ -128,6 +131,66 @@ describe('download pass cookie', () => {
   })
 })
 
+describe('signed download path', () => {
+  const proxyPath = '/github.com/acme/repo/releases/download/v1.0.0/app.zip'
+
+  it('creates an IP-bound, query-free path that verifies for a cookie-less downloader', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const issued = new Request('https://proxy.example/api/download-access', {
+      headers: { 'CF-Connecting-IP': '203.0.113.10' },
+    })
+    const signed = await createSignedDownloadPath(issued, baseEnv, proxyPath)
+
+    expect(signed).toMatch(/^\/__download\/\d+\.[a-f0-9]{64}\/github\.com\//)
+    expect(signed).not.toContain('?')
+    expect(parseSignedDownloadPath(signed!)).toMatchObject({ proxyPath })
+
+    const validRequest = new Request(`https://proxy.example${signed}`, {
+      headers: { 'CF-Connecting-IP': '203.0.113.10' },
+    })
+    const verified = await verifySignedDownloadPath(validRequest, baseEnv, signed!)
+
+    expect(verified?.proxyPath).toBe(proxyPath)
+    expect(verified?.source.fetchUrl).toBe('https://github.com/acme/repo/releases/download/v1.0.0/app.zip')
+
+    const wrongIp = await verifySignedDownloadPath(
+      new Request(`https://proxy.example${signed}`, {
+        headers: { 'CF-Connecting-IP': '203.0.113.11' },
+      }),
+      baseEnv,
+      signed!,
+    )
+    expect(wrongIp).toBeNull()
+
+    const tampered = signed!.replace('/app.zip', '/other.zip')
+    expect(
+      await verifySignedDownloadPath(
+        new Request(`https://proxy.example${tampered}`, {
+          headers: { 'CF-Connecting-IP': '203.0.113.10' },
+        }),
+        baseEnv,
+        tampered,
+      ),
+    ).toBeNull()
+
+    vi.setSystemTime(Date.now() + (DOWNLOAD_PASS_TTL_SECONDS + 1) * 1000)
+    expect(await verifySignedDownloadPath(validRequest, baseEnv, signed!)).toBeNull()
+  })
+
+  it('rejects unsafe paths, query strings, and missing secrets', async () => {
+    const request = new Request('https://proxy.example/api/download-access', {
+      headers: { 'CF-Connecting-IP': '203.0.113.10' },
+    })
+
+    expect(parseSignedDownloadPath('/__download/no-path')).toBeNull()
+    expect(parseSignedDownloadPath('/__download/123.abc/https://evil.example/file.zip')).toBeNull()
+    expect(await createSignedDownloadPath(request, baseEnv, `${proxyPath}?download=1`)).toBeNull()
+    expect(await createSignedDownloadPath(request, baseEnv, 'https://github.com/acme/repo/archive/main.zip')).toBeNull()
+    expect(await createSignedDownloadPath(request, { ASSETS: {} } as Env, proxyPath)).toBeNull()
+  })
+})
+
 describe('handleDownloadAccess', () => {
   it('does not require a pass for files at or below the threshold', async () => {
     const fetchMock = vi.fn(async () => probeResponse(50 * 1024 * 1024))
@@ -150,6 +213,7 @@ describe('handleDownloadAccess', () => {
       verified: false,
       captchaConfigured: true,
       thresholdBytes: 52_428_800,
+      downloadPath: '/github.com/acme/repo/archive/main.zip',
     })
     expect(response.headers.get('Set-Cookie')).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -176,6 +240,7 @@ describe('handleDownloadAccess', () => {
       captchaRequired: true,
       verified: false,
       captchaConfigured: true,
+      downloadPath: null,
     })
     expect(response.headers.get('Set-Cookie')).toBeNull()
   })
@@ -196,6 +261,7 @@ describe('handleDownloadAccess', () => {
       size: null,
       captchaRequired: true,
       verified: false,
+      downloadPath: null,
     })
   })
 
@@ -230,12 +296,26 @@ describe('handleDownloadAccess', () => {
     )
 
     expect(response.status).toBe(200)
-    expect(await bodyOf(response)).toMatchObject({
+    const body = await bodyOf(response)
+    expect(body).toMatchObject({
       ok: true,
       captchaRequired: true,
       verified: true,
       captchaConfigured: true,
     })
+
+    const downloadPath = body.downloadPath as string
+    expect(downloadPath).toMatch(/^\/__download\/\d+\.[a-f0-9]{64}\/github\.com\/acme\/repo\/releases\/download\/v1\.0\.0\/app\.zip$/)
+    expect(downloadPath).not.toContain('?')
+    expect(
+      await verifySignedDownloadPath(
+        new Request(`https://proxy.example${downloadPath}`, {
+          headers: { 'CF-Connecting-IP': '203.0.113.10' },
+        }),
+        baseEnv,
+        downloadPath,
+      ),
+    ).toMatchObject({ proxyPath: '/github.com/acme/repo/releases/download/v1.0.0/app.zip' })
 
     const setCookie = response.headers.get('Set-Cookie')
     expect(setCookie).toContain('void_download_pass=')
@@ -294,6 +374,36 @@ describe('handleDownloadAccess', () => {
       ok: false,
       error: { code: 'captcha_failed' },
     })
+    expect(response.headers.get('Set-Cookie')).toBeNull()
+  })
+
+  it('issues a signed download path when a valid pass cookie already exists', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => probeResponse(60_000_000)))
+    const cookie = (await createDownloadPassCookie(
+      new Request('https://proxy.example/api/download-access', {
+        headers: { 'CF-Connecting-IP': '203.0.113.10' },
+      }),
+      baseEnv,
+    ))!
+    const pair = cookie.split(';', 1)[0]!
+
+    const response = await handleDownloadAccess(
+      makeRequest({
+        body: { url: '/github.com/acme/repo/releases/download/v1.0.0/app.zip' },
+        headers: { Cookie: pair },
+      }),
+      baseEnv,
+      'req-existing-pass',
+      cors,
+    )
+
+    const body = await bodyOf(response)
+    expect(response.status).toBe(200)
+    expect(body).toMatchObject({
+      captchaRequired: true,
+      verified: true,
+    })
+    expect(body.downloadPath).toMatch(/^\/__download\/\d+\.[a-f0-9]{64}\/github\.com\//)
     expect(response.headers.get('Set-Cookie')).toBeNull()
   })
 
@@ -387,6 +497,7 @@ describe('handleDownloadAccess', () => {
       size: null,
       captchaRequired: false,
       verified: false,
+      downloadPath: '/api.github.com/repos/acme/repo',
     })
     expect(fetchMock).not.toHaveBeenCalled()
   })

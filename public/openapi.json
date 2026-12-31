@@ -267,7 +267,7 @@
         },
         "responses": {
           "200": {
-            "description": "Download size and verification state. A successful Turnstile verification also sets the HttpOnly void_download_pass cookie.",
+            "description": "Download size and verification state. A successful Turnstile verification sets the HttpOnly void_download_pass cookie and returns a short-lived, IP-bound signed downloadPath for browser extensions and external downloaders.",
             "headers": {
               "Cache-Control": {
                 "schema": { "type": "string" },
@@ -683,7 +683,7 @@
       "DownloadAccessResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["ok", "size", "captchaRequired", "verified", "captchaConfigured", "thresholdBytes"],
+        "required": ["ok", "size", "captchaRequired", "verified", "captchaConfigured", "thresholdBytes", "downloadPath"],
         "properties": {
           "ok": {
             "type": "boolean",
@@ -707,6 +707,10 @@
             "type": "integer",
             "minimum": 1048576,
             "maximum": 536870912
+          },
+          "downloadPath": {
+            "type": ["string", "null"],
+            "description": "Relative path to use for the actual download. Canonical mirror path when no pass is required; null while a required pass is unverified; otherwise a short-lived IP-bound signed path under /__download/ that works without browser cookies."
           }
         }
       }
@@ -922,12 +926,19 @@
       "methods": ["GET", "HEAD", "OPTIONS"],
       "pattern": "/gh/https://github.com/{path}",
       "description": "Legacy compatibility route. New URLs must use /github.com/{path}."
+    },
+    {
+      "methods": ["GET", "HEAD", "OPTIONS"],
+      "pattern": "/__download/{expires}.{signature}/github.com/{path}",
+      "description": "Short-lived, IP-bound signed download route issued after CAPTCHA. Uses no query string and allows browser extensions or external downloaders to fetch without browser cookies."
     }
   ],
   "x-download-captcha": {
     "thresholdBytes": 52428800,
     "passCookie": "void_download_pass",
     "passTtlSeconds": 900,
+    "signedDownloadRoute": "/__download/{expires}.{signature}/{mirrorPath}",
+    "thirdPartyDownloaders": "After CAPTCHA, downloadPath contains a signed path bound to CF-Connecting-IP and the 15-minute pass expiry. External downloaders can fetch this path without browser cookies. The signed path adds no query string.",
     "requiredHeader": {
       "$ref": "#/components/headers/XCaptchaRequired"
     },

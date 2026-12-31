@@ -133,7 +133,7 @@ curl --head \
 
 受限 GitHub API 元数据响应不是文件下载，不触发大文件验证。
 
-浏览器或客户端先调用 [`POST /api/download-access`](#post-api-download-access) 探测大小并完成 Cloudflare Turnstile。验证通过后，服务端下发 `void_download_pass` Cookie：HMAC-SHA256 签名、15 分钟有效、绑定 `CF-Connecting-IP`、`HttpOnly`、`SameSite=Lax`，HTTPS 下带 `Secure`。同一 IP 在有效期内下载其他大文件也无需重复验证。
+浏览器或客户端先调用 [`POST /api/download-access`](#post-api-download-access) 探测大小并完成 Cloudflare Turnstile。验证通过后，服务端下发 `void_download_pass` Cookie：HMAC-SHA256 签名、15 分钟有效、绑定 `CF-Connecting-IP`、`HttpOnly`、`SameSite=Lax`，HTTPS 下带 `Secure`；同时在响应中返回短期签名 `downloadPath`，供第三方下载器扩展使用。同一 IP 在有效期内下载其他大文件也无需重复验证。
 
 上游未返回 `Content-Length` 的文件（例如 codeload 动态生成的分支或 Release 源码归档）按未知大小处理，因此即使实际内容小于 50 MiB 也会要求验证。
 
@@ -165,6 +165,27 @@ X-Captcha-Required: 1
 ```
 
 验证页内嵌与首页一致的 Cloudflare Turnstile 界面，验证通过并签发通行证后会自动继续下载文件。`curl`、API 客户端、`HEAD`、`Range` 请求以及 iframe 等非文档导航仍返回 `403 captcha_required` JSON。
+
+### 第三方下载器与签名下载路径
+
+部分浏览器下载扩展（如 IDM、迅雷、Motrix、FDM 等）会在接管下载后使用独立引擎重新请求文件，这类请求通常不携带浏览器的 HttpOnly Cookie。为避免直接返回 403，验证通过后 `/api/download-access` 会返回：
+
+```text
+/__download/<expires>.<hmac>/github.com/<owner>/<repo>/releases/download/<tag>/<asset>
+```
+
+该签名路径具有以下约束：
+
+- 使用 HMAC-SHA256 绑定 `CF-Connecting-IP`、完整规范镜像路径与过期时间，不使用查询参数。
+- 有效期与 15 分钟大文件通行证一致；不可伪造、不可换文件、不可跨 IP 使用。
+- 外部下载器即使没有浏览器 Cookie，也可以直接请求该路径并正常下载；同样支持 `HEAD` 与单段 `Range`。
+- 带有效通行证 Cookie 的浏览器文档导航会被 `302` 到该签名路径，确保扩展拿到的是最终可用地址。
+- 无效或过期的签名路径对 API/下载器返回 `403 captcha_required`；浏览器文档导航会跳回规范文件地址重新验证。
+- 签名路径绑定浏览器公网出口 IP：本地桌面下载器通常与浏览器同 IP 可用；远程 NAS、云盘离线下载等不同 IP 的下载器不可用。
+
+如果扩展在用户完成 Turnstile **之前**直接抓取原始规范 URL，请求仍会被拒绝；需要先在浏览器验证页面完成验证，再由扩展接管签名下载地址。
+
+同一通行证有效期内签名地址保持稳定，浏览器缓存与 Worker Cache API 仍可复用。
 
 ### Range 与断点续传
 
@@ -456,7 +477,7 @@ GET /api/release?url=https%3A%2F%2Fgithub.com%2Fcli%2Fcli%2Freleases%2Ftag%2Fv2.
 
 ## POST /api/download-access
 
-检查目标下载大小，并在需要时验证 Cloudflare Turnstile。验证成功后通过 `Set-Cookie` 下发短期通行证。
+检查目标下载大小，并在需要时验证 Cloudflare Turnstile。验证成功后通过 `Set-Cookie` 下发短期通行证，并返回可交给第三方下载器的短期签名 `downloadPath`。
 
 ### 请求
 
@@ -491,7 +512,8 @@ Accept: application/json
   "captchaRequired": true,
   "verified": false,
   "captchaConfigured": true,
-  "thresholdBytes": 52428800
+  "thresholdBytes": 52428800,
+  "downloadPath": null
 }
 ```
 
@@ -503,6 +525,7 @@ Accept: application/json
 | `verified` | boolean | 当前请求是否已持有有效通行证，或本次 token 验证成功 |
 | `captchaConfigured` | boolean | Worker 是否已配置 `TURNSTILE_SECRET_KEY` |
 | `thresholdBytes` | integer | 当前生效的验证阈值（字节） |
+| `downloadPath` | string/null | 实际下载路径：无需通行证时为规范镜像路径；大文件未验证时为 `null`；验证通过后为 `/__download/<expires>.<hmac>/...` 短期签名路径 |
 
 `captchaRequired=false` 时客户端可直接开始下载。`captchaRequired=true` 且 `verified=false` 时，需要完成 Turnstile 并携带 `turnstileToken` 再次请求。服务端会校验 `siteverify` 返回的 `success`、`action=download`，并在 `hostname` 存在时校验其与当前域名一致。若此时 `captchaConfigured=false`，服务端会 fail closed，不会放行大文件。
 
@@ -512,7 +535,7 @@ Accept: application/json
 Set-Cookie: void_download_pass=<expires>.<hmac>; Path=/; Max-Age=900; HttpOnly; SameSite=Lax; Secure
 ```
 
-通行证使用 `TURNSTILE_SECRET_KEY` 做 HMAC-SHA256 签名，绑定 `CF-Connecting-IP`，有效期 15 分钟。浏览器前端必须使用同源 `credentials` 让 Cookie 生效；`HttpOnly` 表示 JavaScript 无法读取该 Cookie。
+通行证使用 `TURNSTILE_SECRET_KEY` 做 HMAC-SHA256 签名，绑定 `CF-Connecting-IP`，有效期 15 分钟。浏览器前端必须使用同源 `credentials` 让 Cookie 生效；`HttpOnly` 表示 JavaScript 无法读取该 Cookie。验证通过时 `downloadPath` 会变为 `/__download/<expires>.<hmac>/...` 签名路径，使用相同 IP 与过期时间，第三方下载器可无需浏览器 Cookie 直接请求该路径。
 
 ### 常见错误
 

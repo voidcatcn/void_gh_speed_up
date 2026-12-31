@@ -91,6 +91,8 @@ describe('API documentation', () => {
     expect(serialized).toContain('X-Captcha-Required')
     expect(serialized).toContain('captchaRequired')
     expect(serialized).toContain('browserNavigation')
+    expect(serialized).toContain('downloadPath')
+    expect(serialized).toContain('/__download/')
     expect(serialized).toContain('52428800')
     expect(markdown).toContain('52428800')
     expect(markdown).toContain('captcha_required')
