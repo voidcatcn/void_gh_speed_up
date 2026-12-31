@@ -87,7 +87,7 @@ export default {
   },
   converter: {
     inputAria: 'GitHub 下载链接',
-    placeholder: 'https://github.com/owner/repo/releases/download/v1.2.1/file.zip',
+    placeholder: 'https://github.com/owner/repo/releases/download/v1.2.2/file.zip',
     submit: '转换',
     examplesLabel: '合法示例',
     examples: {

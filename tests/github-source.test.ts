@@ -22,21 +22,21 @@ describe('normalizeGitHubInput', () => {
   })
 
   it('accepts a tagged tar.gz archive', () => {
-    const source = normalizeGitHubInput('https://github.com/voidcatcn/void_gh_speed_up/archive/v1.2.1.tar.gz')
+    const source = normalizeGitHubInput('https://github.com/voidcatcn/void_gh_speed_up/archive/v1.2.2.tar.gz')
 
     expect(source.kind).toBe('archive')
-    expect(source.ref).toBe('v1.2.1')
-    expect(source.fileName).toBe('void_gh_speed_up-v1.2.1.tar.gz')
+    expect(source.ref).toBe('v1.2.2')
+    expect(source.fileName).toBe('void_gh_speed_up-v1.2.2.tar.gz')
   })
 
   it('accepts release assets', () => {
     const source = normalizeGitHubInput(
-      'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.1/void-gh-speed-up-v1.2.1.zip',
+      'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.2/void-gh-speed-up-v1.2.2.zip',
     )
 
     expect(source.kind).toBe('release-asset')
-    expect(source.ref).toBe('v1.2.1')
-    expect(source.fileName).toBe('void-gh-speed-up-v1.2.1.zip')
+    expect(source.ref).toBe('v1.2.2')
+    expect(source.fileName).toBe('void-gh-speed-up-v1.2.2.zip')
     expect(source.cacheProfile).toBe('release')
   })
 
@@ -199,8 +199,8 @@ describe('parseReleaseTarget', () => {
 
 describe('proxy URL construction', () => {
   it('uses the hostname as the mirror path prefix', () => {
-    const input = 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.1/void-gh-speed-up-v1.2.1.zip'
-    expect(buildProxyPath(input)).toBe('/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.1/void-gh-speed-up-v1.2.1.zip')
+    const input = 'https://github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.2/void-gh-speed-up-v1.2.2.zip'
+    expect(buildProxyPath(input)).toBe('/github.com/voidcatcn/void_gh_speed_up/releases/download/v1.2.2/void-gh-speed-up-v1.2.2.zip')
   })
 
   it('builds host-based paths for Gist and API mirrors', () => {
